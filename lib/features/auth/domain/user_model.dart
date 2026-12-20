@@ -2,10 +2,15 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum UserRole {
   passenger,
-  driver;
+  driver,
+  admin;
 
   static UserRole fromString(String? value) {
-    return value == 'driver' ? UserRole.driver : UserRole.passenger;
+    return switch (value) {
+      'driver' => UserRole.driver,
+      'admin' => UserRole.admin,
+      _ => UserRole.passenger,
+    };
   }
 }
 
@@ -20,6 +25,7 @@ class UserModel {
     this.rating = 5.0,
     this.totalRides = 0,
     this.preferredLanguage = 'en',
+    this.walletBalancePkr = 1000.0,
     this.createdAt,
   });
 
@@ -32,10 +38,12 @@ class UserModel {
   final double rating;
   final int totalRides;
   final String preferredLanguage;
+  final double walletBalancePkr;
   final DateTime? createdAt;
 
   bool get isDriver => role == UserRole.driver;
   bool get isPassenger => role == UserRole.passenger;
+  bool get isAdmin => role == UserRole.admin;
 
   UserModel copyWith({
     String? uid,
@@ -47,6 +55,7 @@ class UserModel {
     double? rating,
     int? totalRides,
     String? preferredLanguage,
+    double? walletBalancePkr,
     DateTime? createdAt,
   }) {
     return UserModel(
@@ -59,6 +68,7 @@ class UserModel {
       rating: rating ?? this.rating,
       totalRides: totalRides ?? this.totalRides,
       preferredLanguage: preferredLanguage ?? this.preferredLanguage,
+      walletBalancePkr: walletBalancePkr ?? this.walletBalancePkr,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -74,6 +84,7 @@ class UserModel {
       'rating': rating,
       'totalRides': totalRides,
       'preferredLanguage': preferredLanguage,
+      'walletBalancePkr': walletBalancePkr,
       'createdAt': createdAt != null
           ? Timestamp.fromDate(createdAt!)
           : FieldValue.serverTimestamp(),
@@ -92,20 +103,32 @@ class UserModel {
       rating: (map['rating'] as num?)?.toDouble() ?? 5.0,
       totalRides: (map['totalRides'] as num?)?.toInt() ?? 0,
       preferredLanguage: (map['preferredLanguage'] as String?) ?? 'en',
+      walletBalancePkr: (map['walletBalancePkr'] as num?)?.toDouble() ?? 1000.0,
       createdAt: created is Timestamp ? created.toDate() : null,
     );
   }
 
   factory UserModel.demo({UserRole role = UserRole.passenger}) {
+    final label = switch (role) {
+      UserRole.driver => 'Usman Tariq',
+      UserRole.admin => 'Admin Sara',
+      UserRole.passenger => 'Ali Khan',
+    };
+    final email = switch (role) {
+      UserRole.driver => 'driver1@fairgo.pk',
+      UserRole.admin => 'admin@fairgo.pk',
+      UserRole.passenger => 'ali.khan@fairgo.pk',
+    };
     return UserModel(
-      uid: 'demo-user-001',
-      email: 'ali.khan@fairgo.pk',
-      name: 'Ali Khan',
+      uid: 'demo-${role.name}-001',
+      email: email,
+      name: label,
       phone: '+92 300 1234567',
       photoUrl: '',
       role: role,
       rating: 4.9,
       totalRides: 24,
+      walletBalancePkr: 1500.0,
       createdAt: DateTime.now(),
     );
   }

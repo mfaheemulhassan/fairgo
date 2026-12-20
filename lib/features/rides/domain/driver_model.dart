@@ -1,5 +1,19 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+enum VerificationStatus {
+  pending,
+  approved,
+  rejected;
+
+  static VerificationStatus fromString(String? value) {
+    return switch (value) {
+      'approved' => VerificationStatus.approved,
+      'rejected' => VerificationStatus.rejected,
+      _ => VerificationStatus.pending,
+    };
+  }
+}
+
 class DriverLocation {
   const DriverLocation({
     required this.lat,
@@ -67,16 +81,22 @@ class DriverDocuments {
     this.cnicUrl = '',
     this.licenseUrl = '',
     this.registrationUrl = '',
+    this.vehiclePhotoUrl = '',
   });
 
   final String cnicUrl;
   final String licenseUrl;
   final String registrationUrl;
+  final String vehiclePhotoUrl;
+
+  bool get isComplete =>
+      cnicUrl.isNotEmpty && licenseUrl.isNotEmpty && vehiclePhotoUrl.isNotEmpty;
 
   Map<String, dynamic> toMap() => {
         'cnicUrl': cnicUrl,
         'licenseUrl': licenseUrl,
         'registrationUrl': registrationUrl,
+        'vehiclePhotoUrl': vehiclePhotoUrl,
       };
 
   factory DriverDocuments.fromMap(Map<String, dynamic> map) {
@@ -84,6 +104,7 @@ class DriverDocuments {
       cnicUrl: (map['cnicUrl'] as String?) ?? '',
       licenseUrl: (map['licenseUrl'] as String?) ?? '',
       registrationUrl: (map['registrationUrl'] as String?) ?? '',
+      vehiclePhotoUrl: (map['vehiclePhotoUrl'] as String?) ?? '',
     );
   }
 }
@@ -100,8 +121,13 @@ class DriverModel {
     this.documents = const DriverDocuments(),
     this.isOnline = false,
     this.verified = false,
+    this.verificationStatus = VerificationStatus.pending,
+    this.rejectionReason,
     this.rating = 4.8,
     this.totalRides = 0,
+    this.earningsTodayPkr = 0,
+    this.earningsWeekPkr = 0,
+    this.earningsTotalPkr = 0,
     this.updatedAt,
   });
 
@@ -113,10 +139,15 @@ class DriverModel {
   final DriverDocuments documents;
   final bool isOnline;
   final bool verified;
+  final VerificationStatus verificationStatus;
+  final String? rejectionReason;
   final DriverLocation location;
   final String geohash;
   final double rating;
   final int totalRides;
+  final double earningsTodayPkr;
+  final double earningsWeekPkr;
+  final double earningsTotalPkr;
   final DateTime? updatedAt;
 
   DriverModel copyWith({
@@ -127,10 +158,15 @@ class DriverModel {
     DriverDocuments? documents,
     bool? isOnline,
     bool? verified,
+    VerificationStatus? verificationStatus,
+    String? rejectionReason,
     DriverLocation? location,
     String? geohash,
     double? rating,
     int? totalRides,
+    double? earningsTodayPkr,
+    double? earningsWeekPkr,
+    double? earningsTotalPkr,
     DateTime? updatedAt,
   }) {
     return DriverModel(
@@ -142,10 +178,15 @@ class DriverModel {
       documents: documents ?? this.documents,
       isOnline: isOnline ?? this.isOnline,
       verified: verified ?? this.verified,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
       location: location ?? this.location,
       geohash: geohash ?? this.geohash,
       rating: rating ?? this.rating,
       totalRides: totalRides ?? this.totalRides,
+      earningsTodayPkr: earningsTodayPkr ?? this.earningsTodayPkr,
+      earningsWeekPkr: earningsWeekPkr ?? this.earningsWeekPkr,
+      earningsTotalPkr: earningsTotalPkr ?? this.earningsTotalPkr,
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
@@ -160,6 +201,8 @@ class DriverModel {
       'documents': documents.toMap(),
       'isOnline': isOnline,
       'verified': verified,
+      'verificationStatus': verificationStatus.name,
+      'rejectionReason': rejectionReason,
       'location': location.toMap(),
       'geohash': geohash,
       'geo': {
@@ -168,6 +211,9 @@ class DriverModel {
       },
       'rating': rating,
       'totalRides': totalRides,
+      'earningsTodayPkr': earningsTodayPkr,
+      'earningsWeekPkr': earningsWeekPkr,
+      'earningsTotalPkr': earningsTotalPkr,
       'updatedAt': updatedAt != null
           ? Timestamp.fromDate(updatedAt!)
           : FieldValue.serverTimestamp(),
@@ -179,6 +225,8 @@ class DriverModel {
     final vehicleMap = map['vehicle'] as Map<String, dynamic>?;
     final docsMap = map['documents'] as Map<String, dynamic>?;
     final updated = map['updatedAt'];
+    final verified = (map['verified'] as bool?) ?? false;
+    final rawStatus = map['verificationStatus'] as String?;
     return DriverModel(
       uid: (map['uid'] as String?) ?? id,
       name: (map['name'] as String?) ?? 'Driver',
@@ -192,16 +240,26 @@ class DriverModel {
               color: 'White',
               plateNumber: 'LEA-1010',
             ),
-      documents:
-          docsMap != null ? DriverDocuments.fromMap(docsMap) : const DriverDocuments(),
+      documents: docsMap != null
+          ? DriverDocuments.fromMap(docsMap)
+          : const DriverDocuments(),
       isOnline: (map['isOnline'] as bool?) ?? false,
-      verified: (map['verified'] as bool?) ?? false,
+      verified: verified,
+      verificationStatus: rawStatus != null
+          ? VerificationStatus.fromString(rawStatus)
+          : (verified
+              ? VerificationStatus.approved
+              : VerificationStatus.pending),
+      rejectionReason: map['rejectionReason'] as String?,
       location: locMap != null
           ? DriverLocation.fromMap(locMap)
           : const DriverLocation(lat: 31.5204, lng: 74.3587),
       geohash: (map['geohash'] as String?) ?? '',
       rating: (map['rating'] as num?)?.toDouble() ?? 4.8,
       totalRides: (map['totalRides'] as num?)?.toInt() ?? 0,
+      earningsTodayPkr: (map['earningsTodayPkr'] as num?)?.toDouble() ?? 0,
+      earningsWeekPkr: (map['earningsWeekPkr'] as num?)?.toDouble() ?? 0,
+      earningsTotalPkr: (map['earningsTotalPkr'] as num?)?.toDouble() ?? 0,
       updatedAt: updated is Timestamp ? updated.toDate() : null,
     );
   }

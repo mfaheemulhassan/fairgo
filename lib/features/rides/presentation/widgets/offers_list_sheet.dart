@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
@@ -6,9 +8,10 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/state_views.dart';
 import '../../domain/offer_model.dart';
+import '../../domain/pricing_config.dart';
 import '../ride_controller.dart';
 
-class OffersListSheet extends StatelessWidget {
+class OffersListSheet extends StatefulWidget {
   const OffersListSheet({
     required this.state,
     required this.onAccept,
@@ -25,13 +28,36 @@ class OffersListSheet extends StatelessWidget {
   final VoidCallback onSimulateOffer;
 
   @override
+  State<OffersListSheet> createState() => _OffersListSheetState();
+}
+
+class _OffersListSheetState extends State<OffersListSheet> {
+  Timer? _tickTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _tickTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tickTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final offers = state.pendingOffers;
+    final offers = widget.state.pendingOffers;
+    final suggestedFare = widget.state.fareBreakdown?.suggestedFare ??
+        widget.state.proposedFare;
 
     return Container(
-      constraints: const BoxConstraints(maxHeight: 420),
+      constraints: const BoxConstraints(maxHeight: 450),
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
         AppSpacing.sm,
@@ -83,7 +109,7 @@ class OffersListSheet extends StatelessWidget {
                 ),
               ),
               TextButton(
-                onPressed: onSimulateOffer,
+                onPressed: widget.onSimulateOffer,
                 child: const Text('+ Demo'),
               ),
             ],
@@ -112,9 +138,9 @@ class OffersListSheet extends StatelessWidget {
                       final offer = offers[i];
                       return _OfferCard(
                         offer: offer,
-                        proposedFare: state.proposedFare,
-                        onAccept: () => onAccept(offer),
-                        onDecline: () => onDecline(offer),
+                        suggestedFare: suggestedFare,
+                        onAccept: () => widget.onAccept(offer),
+                        onDecline: () => widget.onDecline(offer),
                       );
                     },
                   ),
@@ -123,7 +149,7 @@ class OffersListSheet extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: TextButton(
-              onPressed: onCancel,
+              onPressed: widget.onCancel,
               style: TextButton.styleFrom(foregroundColor: AppColors.error),
               child: Text(l10n.cancelRide),
             ),
@@ -137,13 +163,13 @@ class OffersListSheet extends StatelessWidget {
 class _OfferCard extends StatelessWidget {
   const _OfferCard({
     required this.offer,
-    required this.proposedFare,
+    required this.suggestedFare,
     required this.onAccept,
     required this.onDecline,
   });
 
   final OfferModel offer;
-  final double proposedFare;
+  final double suggestedFare;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
 
@@ -151,18 +177,20 @@ class _OfferCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final diff = offer.price - proposedFare;
-    final badgeText = diff == 0
-        ? 'Your price'
-        : diff > 0
-            ? '+${AppFormatters.pkr(diff)}'
-            : AppFormatters.pkr(diff);
-    final badgeColor =
-        diff <= 0 ? AppColors.success : AppColors.accentDark;
+    final assessment = FairPriceEvaluator.evaluate(
+      offerPrice: offer.price,
+      suggestedPrice: suggestedFare,
+    );
+    final meterColor = switch (assessment.level) {
+      FairPriceLevel.great => AppColors.success,
+      FairPriceLevel.fair => AppColors.warning,
+      FairPriceLevel.high => AppColors.error,
+    };
+    final remaining = offer.secondsRemaining();
 
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.92, end: 1.0),
-      duration: const Duration(milliseconds: 280),
+      tween: Tween(begin: 0.94, end: 1.0),
+      duration: const Duration(milliseconds: 240),
       curve: Curves.easeOutBack,
       builder: (context, value, child) =>
           Transform.scale(scale: value, child: child),
@@ -218,7 +246,7 @@ class _OfferCard extends StatelessWidget {
                           ],
                         ),
                         Text(
-                          '${offer.driverVehicle} • ${offer.etaMinutes} min',
+                          '${offer.driverVehicle} • ${offer.driverPlate} • ${offer.etaMinutes} min',
                           style: theme.textTheme.bodySmall,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -238,16 +266,47 @@ class _OfferCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        badgeText,
+                        '${remaining}s left',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 10,
                           fontWeight: FontWeight.w700,
-                          color: badgeColor,
+                          color: remaining < 15
+                              ? AppColors.error
+                              : theme.textTheme.bodySmall?.color,
                         ),
                       ),
                     ],
                   ),
                 ],
+              ),
+              const SizedBox(height: 8),
+              // Fair Price Meter Bar
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: meterColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.speed_rounded, size: 14, color: meterColor),
+                    const SizedBox(width: 6),
+                    Text(
+                      l10n.isUrdu ? assessment.urduLabel : assessment.label,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: meterColor,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'Suggested ${AppFormatters.pkr(suggestedFare)}',
+                      style: theme.textTheme.bodySmall?.copyWith(fontSize: 10),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 10),
               Row(

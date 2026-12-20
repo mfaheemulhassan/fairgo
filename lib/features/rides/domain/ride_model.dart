@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Strict ride lifecycle state machine:
@@ -48,8 +50,7 @@ class InvalidRideTransitionException implements Exception {
   final RideStatus to;
 
   @override
-  String toString() =>
-      'Invalid ride transition: ${from.name} -> ${to.name}';
+  String toString() => 'Invalid ride transition: ${from.name} -> ${to.name}';
 }
 
 class RidePlace {
@@ -105,11 +106,17 @@ class RideModel {
     this.paymentMethod = PaymentMethod.cash,
     this.driverId,
     this.driverName,
+    this.driverPhotoUrl,
     this.driverVehicle,
     this.driverPlate,
     this.driverPhone,
     this.driverRating,
+    this.passengerRating = 4.9,
     this.agreedFarePkr,
+    this.tripPin = '4829',
+    this.scheduledAt,
+    this.promoCode,
+    this.discountPkr = 0.0,
     this.cancelReason,
     this.cancelledBy,
     this.createdAt,
@@ -129,21 +136,41 @@ class RideModel {
   final PaymentMethod paymentMethod;
   final String? driverId;
   final String? driverName;
+  final String? driverPhotoUrl;
   final String? driverVehicle;
   final String? driverPlate;
   final String? driverPhone;
   final double? driverRating;
+  final double passengerRating;
   final double? agreedFarePkr;
+  final String tripPin;
+  final DateTime? scheduledAt;
+  final String? promoCode;
+  final double discountPkr;
   final String? cancelReason;
   final String? cancelledBy;
   final DateTime? createdAt;
   final DateTime? updatedAt;
+
+  bool get isScheduled =>
+      scheduledAt != null && scheduledAt!.isAfter(DateTime.now());
+
+  double get finalPayablePkr {
+    final gross = agreedFarePkr ?? proposedFarePkr;
+    return (gross - discountPkr).clamp(0.0, 999999.0);
+  }
+
+  static String generateTripPin() {
+    final rand = math.Random();
+    return (1000 + rand.nextInt(9000)).toString();
+  }
 
   /// Enforces the ride state machine when advancing status.
   RideModel transitionTo(
     RideStatus next, {
     String? driverId,
     String? driverName,
+    String? driverPhotoUrl,
     String? driverVehicle,
     String? driverPlate,
     String? driverPhone,
@@ -159,6 +186,7 @@ class RideModel {
       status: next,
       driverId: driverId ?? this.driverId,
       driverName: driverName ?? this.driverName,
+      driverPhotoUrl: driverPhotoUrl ?? this.driverPhotoUrl,
       driverVehicle: driverVehicle ?? this.driverVehicle,
       driverPlate: driverPlate ?? this.driverPlate,
       driverPhone: driverPhone ?? this.driverPhone,
@@ -175,11 +203,15 @@ class RideModel {
     double? proposedFarePkr,
     String? driverId,
     String? driverName,
+    String? driverPhotoUrl,
     String? driverVehicle,
     String? driverPlate,
     String? driverPhone,
     double? driverRating,
     double? agreedFarePkr,
+    DateTime? scheduledAt,
+    String? promoCode,
+    double? discountPkr,
     String? cancelReason,
     String? cancelledBy,
     DateTime? updatedAt,
@@ -198,11 +230,17 @@ class RideModel {
       paymentMethod: paymentMethod,
       driverId: driverId ?? this.driverId,
       driverName: driverName ?? this.driverName,
+      driverPhotoUrl: driverPhotoUrl ?? this.driverPhotoUrl,
       driverVehicle: driverVehicle ?? this.driverVehicle,
       driverPlate: driverPlate ?? this.driverPlate,
       driverPhone: driverPhone ?? this.driverPhone,
       driverRating: driverRating ?? this.driverRating,
+      passengerRating: passengerRating,
       agreedFarePkr: agreedFarePkr ?? this.agreedFarePkr,
+      tripPin: tripPin,
+      scheduledAt: scheduledAt ?? this.scheduledAt,
+      promoCode: promoCode ?? this.promoCode,
+      discountPkr: discountPkr ?? this.discountPkr,
       cancelReason: cancelReason ?? this.cancelReason,
       cancelledBy: cancelledBy ?? this.cancelledBy,
       createdAt: createdAt,
@@ -225,11 +263,18 @@ class RideModel {
       'paymentMethod': paymentMethod.name,
       'driverId': driverId,
       'driverName': driverName,
+      'driverPhotoUrl': driverPhotoUrl,
       'driverVehicle': driverVehicle,
       'driverPlate': driverPlate,
       'driverPhone': driverPhone,
       'driverRating': driverRating,
+      'passengerRating': passengerRating,
       'agreedFarePkr': agreedFarePkr,
+      'tripPin': tripPin,
+      'scheduledAt':
+          scheduledAt != null ? Timestamp.fromDate(scheduledAt!) : null,
+      'promoCode': promoCode,
+      'discountPkr': discountPkr,
       'cancelReason': cancelReason,
       'cancelledBy': cancelledBy,
       'createdAt': createdAt != null
@@ -244,6 +289,7 @@ class RideModel {
   factory RideModel.fromMap(Map<String, dynamic> map, String id) {
     final created = map['createdAt'];
     final updated = map['updatedAt'];
+    final scheduled = map['scheduledAt'];
     return RideModel(
       id: (map['id'] as String?) ?? id,
       passengerId: (map['passengerId'] as String?) ?? '',
@@ -262,11 +308,17 @@ class RideModel {
       paymentMethod: PaymentMethod.fromString(map['paymentMethod'] as String?),
       driverId: map['driverId'] as String?,
       driverName: map['driverName'] as String?,
+      driverPhotoUrl: map['driverPhotoUrl'] as String?,
       driverVehicle: map['driverVehicle'] as String?,
       driverPlate: map['driverPlate'] as String?,
       driverPhone: map['driverPhone'] as String?,
       driverRating: (map['driverRating'] as num?)?.toDouble(),
+      passengerRating: (map['passengerRating'] as num?)?.toDouble() ?? 4.9,
       agreedFarePkr: (map['agreedFarePkr'] as num?)?.toDouble(),
+      tripPin: (map['tripPin'] as String?) ?? '4829',
+      scheduledAt: scheduled is Timestamp ? scheduled.toDate() : null,
+      promoCode: map['promoCode'] as String?,
+      discountPkr: (map['discountPkr'] as num?)?.toDouble() ?? 0.0,
       cancelReason: map['cancelReason'] as String?,
       cancelledBy: map['cancelledBy'] as String?,
       createdAt: created is Timestamp ? created.toDate() : null,

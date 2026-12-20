@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -6,6 +8,7 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
 import '../../../../core/widgets/fairgo_button.dart';
 import '../../domain/ride_model.dart';
+import 'rating_dialog.dart';
 
 class ActiveRideSheet extends StatelessWidget {
   const ActiveRideSheet({
@@ -22,6 +25,17 @@ class ActiveRideSheet extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback onCompleteDemo;
   final VoidCallback onDone;
+
+  void _shareTrip(BuildContext context) {
+    final link =
+        'https://fairgo.app/track/${ride.id}?pin=${ride.tripPin}';
+    Clipboard.setData(ClipboardData(text: link));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Trip tracking link copied: $link'),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,11 +107,27 @@ class ActiveRideSheet extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              // Prominent Trip PIN badge
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.accentContainer,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'PIN: ${ride.tripPin}',
+                  style: const TextStyle(
+                    color: AppColors.onAccentContainer,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
               const Spacer(),
               Text(
-                AppFormatters.pkr(
-                  ride.agreedFarePkr ?? ride.proposedFarePkr,
-                ),
+                AppFormatters.pkr(ride.finalPayablePkr),
                 style: const TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 18,
@@ -130,9 +160,12 @@ class ActiveRideSheet extends StatelessWidget {
                       children: [
                         Row(
                           children: [
-                            Text(
-                              ride.driverName ?? 'Assigned Driver',
-                              style: theme.textTheme.titleMedium,
+                            Flexible(
+                              child: Text(
+                                ride.driverName ?? 'Assigned Driver',
+                                style: theme.textTheme.titleMedium,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             const SizedBox(width: 6),
                             const Icon(
@@ -151,9 +184,29 @@ class ActiveRideSheet extends StatelessWidget {
                         ),
                         Text(
                           '${ride.driverVehicle ?? ''} • ${ride.driverPlate ?? ''}',
-                          style: theme.textTheme.bodySmall,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Chat',
+                    onPressed: () => context.push('/chat/${ride.id}'),
+                    icon: const Icon(
+                      Icons.chat_bubble_rounded,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Share trip',
+                    onPressed: () => _shareTrip(context),
+                    icon: const Icon(
+                      Icons.share_rounded,
+                      color: AppColors.primary,
+                      size: 20,
                     ),
                   ),
                   IconButton.filled(
@@ -163,14 +216,51 @@ class ActiveRideSheet extends StatelessWidget {
                       foregroundColor: Colors.white,
                     ),
                     tooltip: l10n.sos,
-                    icon: const Icon(Icons.shield_rounded, size: 20),
+                    icon: const Icon(Icons.shield_rounded, size: 18),
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          if (ride.status.isTerminal)
+          if (ride.status == RideStatus.completed)
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final res = await showDialog<RatingResult>(
+                        context: context,
+                        builder: (_) => RatingDialog(
+                          targetName: ride.driverName ?? 'Driver',
+                          isRatingDriver: true,
+                        ),
+                      );
+                      if (res != null && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Thanks! Rated ${res.stars}★ (${res.tags.join(', ')})',
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                    icon: const Icon(Icons.star_rounded),
+                    label: const Text('Rate Driver'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FairGoButton(
+                    label: l10n.done,
+                    icon: Icons.check_rounded,
+                    onPressed: onDone,
+                  ),
+                ),
+              ],
+            )
+          else if (ride.status.isTerminal)
             FairGoButton(
               label: l10n.done,
               icon: Icons.check_rounded,

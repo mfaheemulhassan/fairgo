@@ -29,6 +29,7 @@ class OfferModel {
     this.driverPhone = '',
     this.status = OfferStatus.pending,
     this.createdAt,
+    this.expiresAt,
   });
 
   final String id;
@@ -44,8 +45,20 @@ class OfferModel {
   final int etaMinutes;
   final OfferStatus status;
   final DateTime? createdAt;
+  final DateTime? expiresAt;
 
-  OfferModel copyWith({OfferStatus? status}) {
+  int secondsRemaining([DateTime? now]) {
+    if (expiresAt == null) return 60;
+    final ref = now ?? DateTime.now();
+    return expiresAt!.difference(ref).inSeconds.clamp(0, 3600);
+  }
+
+  bool isExpired([DateTime? now]) {
+    if (expiresAt == null) return false;
+    return secondsRemaining(now) <= 0;
+  }
+
+  OfferModel copyWith({OfferStatus? status, DateTime? expiresAt}) {
     return OfferModel(
       id: id,
       rideId: rideId,
@@ -60,6 +73,7 @@ class OfferModel {
       etaMinutes: etaMinutes,
       status: status ?? this.status,
       createdAt: createdAt,
+      expiresAt: expiresAt ?? this.expiresAt,
     );
   }
 
@@ -80,6 +94,9 @@ class OfferModel {
       'createdAt': createdAt != null
           ? Timestamp.fromDate(createdAt!)
           : FieldValue.serverTimestamp(),
+      'expiresAt': expiresAt != null
+          ? Timestamp.fromDate(expiresAt!)
+          : Timestamp.fromDate(DateTime.now().add(const Duration(seconds: 60))),
     };
   }
 
@@ -89,6 +106,7 @@ class OfferModel {
     String rideId,
   ) {
     final created = map['createdAt'];
+    final expires = map['expiresAt'];
     return OfferModel(
       id: (map['id'] as String?) ?? id,
       rideId: (map['rideId'] as String?) ?? rideId,
@@ -103,6 +121,7 @@ class OfferModel {
       etaMinutes: (map['etaMinutes'] as num?)?.toInt() ?? 4,
       status: OfferStatus.fromString(map['status'] as String?),
       createdAt: created is Timestamp ? created.toDate() : null,
+      expiresAt: expires is Timestamp ? expires.toDate() : null,
     );
   }
 }

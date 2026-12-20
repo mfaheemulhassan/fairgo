@@ -21,6 +21,26 @@ class PricingConfig {
   final double stepPkr;
   final String currency;
 
+  PricingConfig copyWith({
+    double? baseFarePkr,
+    double? perKmPkr,
+    double? perMinPkr,
+    double? minFarePkr,
+    double? surgeMultiplier,
+    double? stepPkr,
+    String? currency,
+  }) {
+    return PricingConfig(
+      baseFarePkr: baseFarePkr ?? this.baseFarePkr,
+      perKmPkr: perKmPkr ?? this.perKmPkr,
+      perMinPkr: perMinPkr ?? this.perMinPkr,
+      minFarePkr: minFarePkr ?? this.minFarePkr,
+      surgeMultiplier: surgeMultiplier ?? this.surgeMultiplier,
+      stepPkr: stepPkr ?? this.stepPkr,
+      currency: currency ?? this.currency,
+    );
+  }
+
   Map<String, dynamic> toMap() => {
         'baseFarePkr': baseFarePkr,
         'perKmPkr': perKmPkr,
@@ -33,13 +53,14 @@ class PricingConfig {
 
   factory PricingConfig.fromMap(Map<String, dynamic> map) {
     return PricingConfig(
-      baseFarePkr:
-          (map['baseFarePkr'] as num?)?.toDouble() ?? AppConfig.defaultBaseFarePkr,
-      perKmPkr: (map['perKmPkr'] as num?)?.toDouble() ?? AppConfig.defaultPerKmPkr,
+      baseFarePkr: (map['baseFarePkr'] as num?)?.toDouble() ??
+          AppConfig.defaultBaseFarePkr,
+      perKmPkr:
+          (map['perKmPkr'] as num?)?.toDouble() ?? AppConfig.defaultPerKmPkr,
       perMinPkr:
           (map['perMinPkr'] as num?)?.toDouble() ?? AppConfig.defaultPerMinPkr,
-      minFarePkr:
-          (map['minFarePkr'] as num?)?.toDouble() ?? AppConfig.defaultMinFarePkr,
+      minFarePkr: (map['minFarePkr'] as num?)?.toDouble() ??
+          AppConfig.defaultMinFarePkr,
       surgeMultiplier: (map['surgeMultiplier'] as num?)?.toDouble() ??
           AppConfig.defaultSurgeMultiplier,
       stepPkr: (map['stepPkr'] as num?)?.toDouble() ?? AppConfig.fareStepPkr,
@@ -83,7 +104,8 @@ class PricingCalculator {
 
     final rawDistanceFare = safeKm * config.perKmPkr;
     final rawTimeFare = safeMin * config.perMinPkr;
-    final subtotal = (config.baseFarePkr + rawDistanceFare + rawTimeFare) * safeSurge;
+    final subtotal =
+        (config.baseFarePkr + rawDistanceFare + rawTimeFare) * safeSurge;
     final clamped = subtotal < config.minFarePkr ? config.minFarePkr : subtotal;
     final roundedSuggested = _roundToStep(clamped, 10.0);
     final minAllowed = _roundToStep(
@@ -118,5 +140,67 @@ class PricingCalculator {
   static double _roundToStep(double value, double step) {
     if (step <= 0) return value;
     return (value / step).round() * step;
+  }
+}
+
+/// Fair Price Meter: green / amber / red fairness indicator for any offer.
+enum FairPriceLevel {
+  great, // <= 105% of suggested fare (Green)
+  fair, // 106% - 120% of suggested fare (Amber)
+  high, // > 120% of suggested fare (Red)
+}
+
+class FairPriceAssessment {
+  const FairPriceAssessment({
+    required this.level,
+    required this.ratio,
+    required this.label,
+    required this.urduLabel,
+    required this.percentDiff,
+  });
+
+  final FairPriceLevel level;
+  final double ratio;
+  final String label;
+  final String urduLabel;
+  final int percentDiff;
+}
+
+class FairPriceEvaluator {
+  const FairPriceEvaluator._();
+
+  static FairPriceAssessment evaluate({
+    required double offerPrice,
+    required double suggestedPrice,
+  }) {
+    final base = suggestedPrice <= 0 ? 1.0 : suggestedPrice;
+    final ratio = offerPrice / base;
+    final pct = ((ratio - 1.0) * 100).round();
+
+    if (ratio <= 1.05) {
+      return FairPriceAssessment(
+        level: FairPriceLevel.great,
+        ratio: ratio,
+        label: pct < 0 ? 'Great Deal ($pct%)' : 'Fair Price',
+        urduLabel: pct < 0 ? 'بہترین پیشکش' : 'مناسب کرایہ',
+        percentDiff: pct,
+      );
+    }
+    if (ratio <= 1.20) {
+      return FairPriceAssessment(
+        level: FairPriceLevel.fair,
+        ratio: ratio,
+        label: 'Slightly High (+$pct%)',
+        urduLabel: 'تھوڑا زیادہ (+$pct%)',
+        percentDiff: pct,
+      );
+    }
+    return FairPriceAssessment(
+      level: FairPriceLevel.high,
+      ratio: ratio,
+      label: 'Overpriced (+$pct%)',
+      urduLabel: 'بہت زیادہ (+$pct%)',
+      percentDiff: pct,
+    );
   }
 }

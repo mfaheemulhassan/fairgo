@@ -26,6 +26,8 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
     if (!mounted) return;
     if (_selected == UserRole.driver) {
       context.go('/driver');
+    } else if (_selected == UserRole.admin) {
+      context.go('/admin');
     } else {
       context.go('/passenger');
     }
@@ -67,6 +69,17 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 onTap: () {
                   AppHaptics.selection();
                   setState(() => _selected = UserRole.driver);
+                },
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _RoleCard(
+                icon: Icons.admin_panel_settings_rounded,
+                title: 'Admin Console',
+                description: 'Approve drivers, monitor SOS events & tune pricing.',
+                selected: _selected == UserRole.admin,
+                onTap: () {
+                  AppHaptics.selection();
+                  setState(() => _selected = UserRole.admin);
                 },
               ),
               const Spacer(),

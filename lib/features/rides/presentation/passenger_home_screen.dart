@@ -80,7 +80,7 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
           ],
         ),
         content: const Text(
-          'This logs an emergency SOS event with your live GPS coordinates for this trip.',
+          'Emergency Numbers:\n• Police: 15\n• Rescue: 1122\n\nConfirm to log an SOS event with your live GPS coordinates for this trip.',
         ),
         actions: [
           TextButton(

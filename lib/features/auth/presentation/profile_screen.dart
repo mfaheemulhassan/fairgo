@@ -200,6 +200,46 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(
+                    Icons.history_rounded,
+                    color: AppColors.primary,
+                  ),
+                  title: const Text('Ride History & Receipts'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/history'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.account_balance_wallet_rounded,
+                    color: AppColors.primary,
+                  ),
+                  title: const Text('FairGo Wallet & Promos'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/wallet'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.bookmarks_rounded,
+                    color: AppColors.primary,
+                  ),
+                  title: const Text('Saved Places (Home / Work)'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/places'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.admin_panel_settings_rounded,
+                    color: AppColors.primary,
+                  ),
+                  title: const Text('Admin Console'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/admin'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
                     Icons.swap_horiz_rounded,
                     color: AppColors.primary,
                   ),
