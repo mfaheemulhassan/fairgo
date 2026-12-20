@@ -1,13 +1,16 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../features/admin/presentation/admin_home_screen.dart';
+import '../../features/admin/presentation/admin_home_screen.dart'
+    deferred as admin_lib;
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/auth/presentation/profile_screen.dart';
 import '../../features/auth/presentation/role_selection_screen.dart';
 import '../../features/chat/presentation/ride_chat_screen.dart';
 import '../../features/debug/presentation/demo_seed_screen.dart';
-import '../../features/driver/presentation/driver_earnings_screen.dart';
+import '../../features/driver/presentation/driver_earnings_screen.dart'
+    deferred as earnings_lib;
 import '../../features/driver/presentation/driver_home_screen.dart';
 import '../../features/driver/presentation/driver_onboarding_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -16,6 +19,41 @@ import '../../features/rides/presentation/passenger_home_screen.dart';
 import '../../features/rides/presentation/ride_history_screen.dart';
 import '../../features/rides/presentation/saved_places_screen.dart';
 import '../../features/rides/presentation/wallet_screen.dart';
+import '../widgets/state_views.dart';
+
+/// Lazy-loads deferred web bundles (admin console, earnings charts) so the
+/// initial Chrome/web payload stays slim.
+class _DeferredWidget extends StatelessWidget {
+  const _DeferredWidget({required this.loader, required this.builder});
+
+  final Future<void> Function() loader;
+  final WidgetBuilder builder;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<void>(
+      future: loader(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.done) {
+          return builder(context);
+        }
+        return const Scaffold(
+          body: Padding(
+            padding: EdgeInsets.all(20),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SkeletonCard(height: 110),
+                SizedBox(height: 12),
+                SkeletonCard(height: 80),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -51,7 +89,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/driver/earnings',
-        builder: (context, state) => const DriverEarningsScreen(),
+        builder: (context, state) => _DeferredWidget(
+          loader: earnings_lib.loadLibrary,
+          builder: (_) => earnings_lib.DriverEarningsScreen(),
+        ),
       ),
       GoRoute(
         path: '/chat/:rideId',
@@ -73,7 +114,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/admin',
-        builder: (context, state) => const AdminHomeScreen(),
+        builder: (context, state) => _DeferredWidget(
+          loader: admin_lib.loadLibrary,
+          builder: (_) => admin_lib.AdminHomeScreen(),
+        ),
       ),
       GoRoute(
         path: '/profile',

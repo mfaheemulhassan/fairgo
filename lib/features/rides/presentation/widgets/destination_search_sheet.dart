@@ -39,7 +39,7 @@ class _DestinationSearchSheetState
 
   void _onChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 350), () async {
+    _debounce = Timer(const Duration(milliseconds: 400), () async {
       if (!mounted) return;
       setState(() => _loading = true);
       final items = await ref.read(nominatimServiceProvider).search(value);

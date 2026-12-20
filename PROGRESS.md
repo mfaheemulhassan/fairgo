@@ -54,6 +54,30 @@
   `npx -y firebase-tools@latest deploy --only firestore:rules,firestore:indexes,storage --project mobile-computing-b047c`
 - Complete iOS `GoogleService-Info.plist` injection via Xcode/CocoaPods when building on an iOS simulator or device.
 
+### Final Phase (Complete)
+1. **Performance & Caching**:
+   - Nominatim: 400 ms debounce (`destination_search_sheet.dart`), 10-min search / 15-min reverse-geocode in-memory TTL cache, max 1 req/s rate guard (`nominatim_service.dart`).
+   - OSRM: 15-min in-memory TTL cache keyed by rounded coordinates (`osrm_service.dart`).
+   - Driver GPS writes throttled to 5 s AND >= 20 m movement (`driver_controller.dart`).
+   - `FlutterMap` wrapped in `RepaintBoundary` (`passenger_home_screen.dart`).
+   - Deferred lazy loading (`deferred as`) for `admin_home_screen.dart` and `driver_earnings_screen.dart` (`app_router.dart`).
+   - Measured release web build: `build/web` = **42 MB**, `main.dart.js` = **3.7 MB**, MaterialIcons reduced **98.9%** (17.9 KB), CupertinoIcons reduced **99.4%** (1.47 KB).
+2. **Firebase Hosting & Web Loader**:
+   - Configured `hosting` block in `firebase.json` (`public: build/web`, SPA rewrite to `/index.html`, immutable cache headers for static assets, `no-cache` for `index.html`).
+   - Added lightweight animated CSS loading screen in `web/index.html` dismissed on `flutter-first-frame`.
+3. **Android & iOS Readiness**:
+   - Generated original green/amber icon `assets/icon/fairgo_icon.png` (512×512 PNG) and ran `flutter_launcher_icons` + `flutter_native_splash`.
+   - Added Android permissions (`INTERNET`, `ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`, `CAMERA`, `READ_MEDIA_IMAGES`, `POST_NOTIFICATIONS`) and `android:label="FairGo"` in `android/app/src/main/AndroidManifest.xml`.
+   - Added iOS usage descriptions and `CFBundleDisplayName="FairGo"` in `ios/Runner/Info.plist`.
+   - Note: `flutter build apk --debug` was interrupted by a server restart while downloading Android engine artifacts; re-run locally with `flutter build apk --debug`.
+4. **Demo Mode One-Window Switcher**:
+   - Added `DEMO → DRIVER` chip on `passenger_home_screen.dart` and `Switch to Passenger` button on `driver_home_screen.dart`.
+5. **Documentation Suite (`docs/`)**:
+   - `docs/PERFORMANCE.md` (measured numbers & optimization table)
+   - `docs/SCALABILITY.md` (security audit + honest scaling limits + upgrade path)
+   - `docs/PLATFORM_NOTES.md` (Android & iOS readiness + exact Xcode steps)
+   - `docs/VIVA_GUIDE.md` (problem statement, formulas, 25 likely viva Q&As citing exact file names)
+
 ---
 
 ## Commands to Run

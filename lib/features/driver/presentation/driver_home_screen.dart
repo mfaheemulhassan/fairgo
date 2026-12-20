@@ -152,6 +152,11 @@ class DriverHomeScreen extends ConsumerWidget {
         title: const FairGoLogo(size: 26, showWordmark: true),
         actions: [
           IconButton(
+            tooltip: 'Switch to Passenger',
+            onPressed: () => context.go('/passenger'),
+            icon: const Icon(Icons.swap_horiz_rounded),
+          ),
+          IconButton(
             tooltip: 'Earnings',
             onPressed: () => context.push('/driver/earnings'),
             icon: const Icon(Icons.bar_chart_rounded),

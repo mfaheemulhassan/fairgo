@@ -182,7 +182,8 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          FlutterMap(
+          RepaintBoundary(
+            child: FlutterMap(
             mapController: _mapController,
             options: MapOptions(
               initialCenter: state.currentLocation,
@@ -221,6 +222,7 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
                 ),
               MarkerLayer(markers: markers),
             ],
+            ),
           ),
 
           // Top floating bar
@@ -251,23 +253,18 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
                   ),
                   if (auth.isDemoMode) ...[
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Text(
-                        'DEMO',
+                    ActionChip(
+                      backgroundColor: AppColors.accent,
+                      visualDensity: VisualDensity.compact,
+                      label: const Text(
+                        'DEMO → DRIVER',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w800,
                           color: AppColors.onAccentContainer,
                         ),
                       ),
+                      onPressed: () => context.go('/driver'),
                     ),
                   ],
                   const Spacer(),

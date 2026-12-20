@@ -20,14 +20,33 @@ class RouteResult {
   final bool isEstimate;
 }
 
+class _RouteCacheEntry {
+  _RouteCacheEntry(this.route, this.expiresAt);
+  final RouteResult route;
+  final DateTime expiresAt;
+  bool get isValid => DateTime.now().isBefore(expiresAt);
+}
+
 /// Free OSRM public routing service for polyline, distance, and ETA.
-/// Falls back to a smooth great-circle estimate if the public server is busy.
+/// - Includes in-memory TTL cache (15 min) keyed by rounded start/end coords.
+/// - Falls back to a smooth great-circle estimate if the public server is busy.
 class OsrmService {
   OsrmService({http.Client? client}) : _client = client ?? http.Client();
 
   final http.Client _client;
+  final Map<String, _RouteCacheEntry> _cache = {};
+  static const Duration _cacheTtl = Duration(minutes: 15);
+
+  String _cacheKey(LatLng start, LatLng end) {
+    return '${start.latitude.toStringAsFixed(3)},${start.longitude.toStringAsFixed(3)}'
+        '->${end.latitude.toStringAsFixed(3)},${end.longitude.toStringAsFixed(3)}';
+  }
 
   Future<RouteResult> getRoute(LatLng start, LatLng end) async {
+    final key = _cacheKey(start, end);
+    final cached = _cache[key];
+    if (cached != null && cached.isValid) return cached.route;
+
     try {
       final uri = Uri.parse(
         '${AppConfig.osrmBaseUrl}/route/v1/driving/'
@@ -61,24 +80,32 @@ class OsrmService {
           }
 
           if (points.length >= 2 && distanceMeters > 0) {
-            return RouteResult(
+            final result = RouteResult(
               points: points,
               distanceKm: distanceMeters / 1000.0,
               durationMin: (durationSec / 60.0).clamp(1.0, 600.0),
             );
+            _cache[key] = _RouteCacheEntry(
+              result,
+              DateTime.now().add(_cacheTtl),
+            );
+            return result;
           }
         }
       }
     } catch (_) {}
 
-    return _estimateRoute(start, end);
+    final estimate = _estimateRoute(start, end);
+    _cache[key] = _RouteCacheEntry(
+      estimate,
+      DateTime.now().add(const Duration(minutes: 2)),
+    );
+    return estimate;
   }
 
   RouteResult _estimateRoute(LatLng start, LatLng end) {
     final straightKm = _haversineKm(start, end);
-    // City roads are ~1.28x longer than straight line.
     final roadKm = (straightKm * 1.28).clamp(0.5, 500.0);
-    // Assume ~24 km/h average urban speed.
     final durationMin = (roadKm / 24.0 * 60.0).clamp(3.0, 600.0);
 
     final pts = <LatLng>[];

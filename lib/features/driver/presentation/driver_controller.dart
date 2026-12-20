@@ -246,12 +246,20 @@ class DriverController extends Notifier<DriverFlowState> {
 
   void _startLocationUpdates() {
     _locationThrottleTimer?.cancel();
-    // Throttled every 12 seconds to stay cost-efficient on Firestore Spark plan.
-    _locationThrottleTimer = Timer.periodic(const Duration(seconds: 12), (_) async {
+    // Throttled every 5 seconds; writes to Firestore only if moved >= 20m or first tick.
+    _locationThrottleTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
       final auth = ref.read(authControllerProvider);
       final user = auth.user;
       if (!state.isOnline || user == null) return;
       final loc = await ref.read(locationServiceProvider).getCurrentLocation();
+      final movedMeters = _haversineKm(
+            state.driverLat,
+            state.driverLng,
+            loc.point.latitude,
+            loc.point.longitude,
+          ) *
+          1000.0;
+      if (movedMeters < 20.0) return;
       state = state.copyWith(
         driverLat: loc.point.latitude,
         driverLng: loc.point.longitude,
