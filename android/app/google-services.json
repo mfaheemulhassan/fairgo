@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "920596764030",
+    "project_id": "mobile-computing-b047c",
+    "storage_bucket": "mobile-computing-b047c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:920596764030:android:e4fb065ab150f869740f2f",
+        "android_client_info": {
+          "package_name": "com.fairgo.fairgo"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD3ScOTfhgcVxwnt6V7QEmNx4NBUTss8F8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

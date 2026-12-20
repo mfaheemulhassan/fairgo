@@ -1,0 +1,639 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// FairGo ride-hailing app (Spark plan — all logic client-side with transactions).
+//
+// Collection: users/{userId}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - uid: string (required, immutable, matches userId & auth.uid, 1..128 chars)
+//   - email: string (required, valid email format, <= 254 chars)
+//   - name: string (required, 1..100 chars)
+//   - phone: string (required, 0..30 chars)
+//   - photoUrl: string (required, empty or valid http/https URL, <= 500 chars)
+//   - role: string (required, 'passenger' | 'driver')
+//   - rating: number (required, 0..5)
+//   - totalRides: int (required, 0..1000000)
+//   - preferredLanguage: string (required, 2..10 chars)
+//   - createdAt: timestamp (required, immutable)
+//
+// Collection: drivers/{driverId}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - uid: string (required, immutable, matches driverId & auth.uid, 1..128 chars)
+//   - name: string (required, 1..100 chars)
+//   - photoUrl: string (required, empty or valid http/https URL, <= 500 chars)
+//   - phone: string (required, 0..30 chars)
+//   - vehicle: map (required: make, model, color, plateNumber, category)
+//   - documents: map (required: cnicUrl, licenseUrl, registrationUrl)
+//   - isOnline: bool (required)
+//   - verified: bool (required, must be false on create, immutable on client update)
+//   - location: map (required: lat, lng, heading)
+//   - geohash: string (required, 0..20 chars)
+//   - geo: map (required: geohash, geopoint)
+//   - rating: number (required, 0..5)
+//   - totalRides: int (required, 0..1000000)
+//   - updatedAt: timestamp (required)
+//
+// Collection: rides/{rideId}
+// Document ID: Ride ID (matches data.id)
+// Fields:
+//   - id: string (required, immutable, matches rideId, 1..128 chars)
+//   - passengerId: string (required, immutable, matches creator auth.uid, 1..128 chars)
+//   - passengerName: string (required, immutable, 1..100 chars)
+//   - pickup: map (required, immutable: name, address, lat, lng)
+//   - dropoff: map (required, immutable: name, address, lat, lng)
+//   - distanceKm: number (required, immutable, >= 0 && <= 5000)
+//   - durationMin: number (required, immutable, >= 0 && <= 10080)
+//   - suggestedFarePkr: number (required, immutable, > 0 && <= 500000)
+//   - proposedFarePkr: number (required, > 0 && <= 500000)
+//   - status: string (required: 'requested'|'offered'|'accepted'|'arriving'|'inProgress'|'completed'|'cancelled')
+//   - paymentMethod: string (required, immutable: 'cash'|'wallet')
+//   - driverId: string | null (optional, 1..128 chars when non-null)
+//   - driverName: string | null (optional, 0..100 chars when non-null)
+//   - driverVehicle: string | null (optional, 0..100 chars when non-null)
+//   - driverPlate: string | null (optional, 0..30 chars when non-null)
+//   - driverPhone: string | null (optional, 0..30 chars when non-null)
+//   - driverRating: number | null (optional, 0..5 when non-null)
+//   - agreedFarePkr: number | null (optional, > 0 && <= 500000 when non-null)
+//   - cancelReason: string | null (optional, 0..300 chars when non-null)
+//   - cancelledBy: string | null (optional, 1..128 chars when non-null)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//
+// Subcollection: rides/{rideId}/offers/{offerId}
+// Document ID: Offer ID (matches data.id)
+// Fields:
+//   - id: string (required, immutable, matches offerId, 1..128 chars)
+//   - rideId: string (required, immutable, matches path rideId, 1..128 chars)
+//   - driverId: string (required, immutable, matches creator auth.uid, 1..128 chars)
+//   - driverName: string (required, immutable, 1..100 chars)
+//   - driverPhotoUrl: string (required, immutable, empty or valid URL, <= 500 chars)
+//   - driverPhone: string (required, immutable, 0..30 chars)
+//   - driverVehicle: string (required, immutable, 1..100 chars)
+//   - driverPlate: string (required, immutable, 1..30 chars)
+//   - driverRating: number (required, immutable, 0..5)
+//   - price: number (required, immutable, > 0 && <= 500000)
+//   - etaMinutes: int (required, immutable, 1..240)
+//   - status: string (required: 'pending'|'accepted'|'declined'|'expired')
+//   - createdAt: timestamp (required, immutable)
+//
+// Subcollection: rides/{rideId}/messages/{messageId}
+// Fields:
+//   - senderId: string (required, matches auth.uid, 1..128 chars)
+//   - text: string (required, 1..1000 chars)
+//   - createdAt: timestamp (required)
+//   (Immutable: no updates or deletes)
+//
+// Collection: ratings/{ratingId}
+// Fields:
+//   - rideId: string (required, 1..128 chars)
+//   - fromUserId: string (required, matches auth.uid, != toUserId, 1..128 chars)
+//   - toUserId: string (required, 1..128 chars)
+//   - stars: int (required, 1..5)
+//   - comment: string (required, 0..500 chars)
+//   - createdAt: timestamp (required)
+//   (Immutable: no updates or deletes)
+//
+// Collection: savedPlaces/{placeId}
+// Fields:
+//   - userId: string (required, immutable, matches auth.uid, 1..128 chars)
+//   - label: string (required, 1..60 chars)
+//   - address: string (required, 1..300 chars)
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//
+// Collection: sosEvents/{eventId}
+// Fields:
+//   - rideId: string (required, 1..128 chars)
+//   - userId: string (required, matches auth.uid, 1..128 chars)
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//   - note: string (required, 0..500 chars)
+//   - resolved: bool (required, must be false on create)
+//   - createdAt: timestamp (required)
+//   (No client update/delete)
+//
+// Collection: config/{docId}
+// Read-only for authenticated users (e.g. config/pricing). No client writes.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string && (url.size() == 0 || isValidUrl(url));
+    }
+
+    function isValidLat(lat) {
+      return lat is number && lat >= -90 && lat <= 90;
+    }
+
+    function isValidLng(lng) {
+      return lng is number && lng >= -180 && lng <= 180;
+    }
+
+    function isOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidString(data[field], minLen, maxLen);
+    }
+
+    function isOptionalNullableNumber(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    // Driver & Ride relationship helpers
+    function driverPath(uid) {
+      return /databases/$(database)/documents/drivers/$(uid);
+    }
+
+    function ridePath(rideId) {
+      return /databases/$(database)/documents/rides/$(rideId);
+    }
+
+    function isOnlineVerifiedDriver() {
+      return isAuthenticated() &&
+        exists(driverPath(request.auth.uid)) &&
+        get(driverPath(request.auth.uid)).data.isOnline == true &&
+        get(driverPath(request.auth.uid)).data.verified == true;
+    }
+
+    function rideExists(rideId) {
+      return exists(ridePath(rideId));
+    }
+
+    function getRide(rideId) {
+      return get(ridePath(rideId)).data;
+    }
+
+    function isRideParticipant(rideId) {
+      return isAuthenticated() &&
+        rideExists(rideId) &&
+        (getRide(rideId).passengerId == request.auth.uid ||
+         getRide(rideId).driverId == request.auth.uid);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      let allowed = [
+        'uid', 'email', 'name', 'phone', 'photoUrl',
+        'role', 'rating', 'totalRides', 'preferredLanguage', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.uid, 1, 128) &&
+        isValidEmail(data.email) &&
+        isValidString(data.name, 1, 100) &&
+        isValidString(data.phone, 0, 30) &&
+        isValidOptionalUrl(data.photoUrl) &&
+        data.role in ['passenger', 'driver'] &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.totalRides is int && data.totalRides >= 0 && data.totalRides <= 1000000 &&
+        isValidString(data.preferredLanguage, 2, 10) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidVehicle(v) {
+      let keys = ['make', 'model', 'color', 'plateNumber', 'category'];
+      return v is map &&
+        v.keys().hasOnly(keys) &&
+        v.keys().hasAll(keys) &&
+        isValidString(v.make, 1, 50) &&
+        isValidString(v.model, 1, 50) &&
+        isValidString(v.color, 1, 30) &&
+        isValidString(v.plateNumber, 1, 20) &&
+        isValidString(v.category, 1, 30);
+    }
+
+    function isValidDriverDocuments(d) {
+      let keys = ['cnicUrl', 'licenseUrl', 'registrationUrl'];
+      return d is map &&
+        d.keys().hasOnly(keys) &&
+        d.keys().hasAll(keys) &&
+        isValidOptionalUrl(d.cnicUrl) &&
+        isValidOptionalUrl(d.licenseUrl) &&
+        isValidOptionalUrl(d.registrationUrl);
+    }
+
+    function isValidDriverLocation(loc) {
+      let keys = ['lat', 'lng', 'heading'];
+      return loc is map &&
+        loc.keys().hasOnly(keys) &&
+        loc.keys().hasAll(keys) &&
+        isValidLat(loc.lat) &&
+        isValidLng(loc.lng) &&
+        loc.heading is number && loc.heading >= -360 && loc.heading <= 360;
+    }
+
+    function isValidGeo(geo) {
+      let keys = ['geohash', 'geopoint'];
+      return geo is map &&
+        geo.keys().hasOnly(keys) &&
+        geo.keys().hasAll(keys) &&
+        isValidString(geo.geohash, 0, 20) &&
+        geo.geopoint is latlng;
+    }
+
+    function isValidDriver(data) {
+      let allowed = [
+        'uid', 'name', 'photoUrl', 'phone', 'vehicle', 'documents',
+        'isOnline', 'verified', 'location', 'geohash', 'geo',
+        'rating', 'totalRides', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.uid, 1, 128) &&
+        isValidString(data.name, 1, 100) &&
+        isValidOptionalUrl(data.photoUrl) &&
+        isValidString(data.phone, 0, 30) &&
+        isValidVehicle(data.vehicle) &&
+        isValidDriverDocuments(data.documents) &&
+        data.isOnline is bool &&
+        data.verified is bool &&
+        isValidDriverLocation(data.location) &&
+        isValidString(data.geohash, 0, 20) &&
+        isValidGeo(data.geo) &&
+        data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+        data.totalRides is int && data.totalRides >= 0 && data.totalRides <= 1000000 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRidePlace(p) {
+      let keys = ['name', 'address', 'lat', 'lng'];
+      return p is map &&
+        p.keys().hasOnly(keys) &&
+        p.keys().hasAll(keys) &&
+        isValidString(p.name, 0, 150) &&
+        isValidString(p.address, 0, 300) &&
+        isValidLat(p.lat) &&
+        isValidLng(p.lng);
+    }
+
+    function isValidRide(data) {
+      let allowed = [
+        'id', 'passengerId', 'passengerName', 'pickup', 'dropoff',
+        'distanceKm', 'durationMin', 'suggestedFarePkr', 'proposedFarePkr',
+        'status', 'paymentMethod', 'driverId', 'driverName', 'driverVehicle',
+        'driverPlate', 'driverPhone', 'driverRating', 'agreedFarePkr',
+        'cancelReason', 'cancelledBy', 'createdAt', 'updatedAt'
+      ];
+      let required = [
+        'id', 'passengerId', 'passengerName', 'pickup', 'dropoff',
+        'distanceKm', 'durationMin', 'suggestedFarePkr', 'proposedFarePkr',
+        'status', 'paymentMethod', 'createdAt', 'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        isValidString(data.id, 1, 128) &&
+        isValidString(data.passengerId, 1, 128) &&
+        isValidString(data.passengerName, 1, 100) &&
+        isValidRidePlace(data.pickup) &&
+        isValidRidePlace(data.dropoff) &&
+        data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 5000 &&
+        data.durationMin is number && data.durationMin >= 0 && data.durationMin <= 10080 &&
+        data.suggestedFarePkr is number && data.suggestedFarePkr > 0 && data.suggestedFarePkr <= 500000 &&
+        data.proposedFarePkr is number && data.proposedFarePkr > 0 && data.proposedFarePkr <= 500000 &&
+        data.status in ['requested', 'offered', 'accepted', 'arriving', 'inProgress', 'completed', 'cancelled'] &&
+        data.paymentMethod in ['cash', 'wallet'] &&
+        isOptionalNullableString(data, 'driverId', 1, 128) &&
+        isOptionalNullableString(data, 'driverName', 0, 100) &&
+        isOptionalNullableString(data, 'driverVehicle', 0, 100) &&
+        isOptionalNullableString(data, 'driverPlate', 0, 30) &&
+        isOptionalNullableString(data, 'driverPhone', 0, 30) &&
+        isOptionalNullableNumber(data, 'driverRating', 0, 5) &&
+        isOptionalNullableNumber(data, 'agreedFarePkr', 0.01, 500000) &&
+        isOptionalNullableString(data, 'cancelReason', 0, 300) &&
+        isOptionalNullableString(data, 'cancelledBy', 1, 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOffer(data) {
+      let allowed = [
+        'id', 'rideId', 'driverId', 'driverName', 'driverPhotoUrl',
+        'driverPhone', 'driverVehicle', 'driverPlate', 'driverRating',
+        'price', 'etaMinutes', 'status', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.id, 1, 128) &&
+        isValidString(data.rideId, 1, 128) &&
+        isValidString(data.driverId, 1, 128) &&
+        isValidString(data.driverName, 1, 100) &&
+        isValidOptionalUrl(data.driverPhotoUrl) &&
+        isValidString(data.driverPhone, 0, 30) &&
+        isValidString(data.driverVehicle, 1, 100) &&
+        isValidString(data.driverPlate, 1, 30) &&
+        data.driverRating is number && data.driverRating >= 0 && data.driverRating <= 5 &&
+        data.price is number && data.price > 0 && data.price <= 500000 &&
+        data.etaMinutes is int && data.etaMinutes >= 1 && data.etaMinutes <= 240 &&
+        data.status in ['pending', 'accepted', 'declined', 'expired'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      let allowed = ['senderId', 'text', 'createdAt'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.senderId, 1, 128) &&
+        isValidString(data.text, 1, 1000) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidRating(data) {
+      let allowed = ['rideId', 'fromUserId', 'toUserId', 'stars', 'comment', 'createdAt'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.rideId, 1, 128) &&
+        isValidString(data.fromUserId, 1, 128) &&
+        isValidString(data.toUserId, 1, 128) &&
+        data.stars is int && data.stars >= 1 && data.stars <= 5 &&
+        isValidString(data.comment, 0, 500) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSavedPlace(data) {
+      let allowed = ['userId', 'label', 'address', 'lat', 'lng'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.userId, 1, 128) &&
+        isValidString(data.label, 1, 60) &&
+        isValidString(data.address, 1, 300) &&
+        isValidLat(data.lat) &&
+        isValidLng(data.lng);
+    }
+
+    function isValidSosEvent(data) {
+      let allowed = ['rideId', 'userId', 'lat', 'lng', 'note', 'resolved', 'createdAt'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.rideId, 1, 128) &&
+        isValidString(data.userId, 1, 128) &&
+        isValidLat(data.lat) &&
+        isValidLng(data.lng) &&
+        isValidString(data.note, 0, 500) &&
+        data.resolved is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Ride Transition Helpers
+    // ===============================================================
+
+    function passengerRideUpdate() {
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      let isAccept = (prev in ['requested', 'offered']) &&
+        next == 'accepted' &&
+        ('driverId' in request.resource.data) &&
+        request.resource.data.driverId is string &&
+        request.resource.data.driverId.size() > 0 &&
+        ('agreedFarePkr' in request.resource.data) &&
+        request.resource.data.agreedFarePkr is number &&
+        request.resource.data.agreedFarePkr > 0;
+      let isCancel = (prev in ['requested', 'offered', 'accepted', 'arriving', 'inProgress']) &&
+        next == 'cancelled' &&
+        (!('cancelledBy' in request.resource.data) ||
+         request.resource.data.cancelledBy == null ||
+         request.resource.data.cancelledBy == request.auth.uid);
+      return resource.data.passengerId == request.auth.uid &&
+        (isAccept || isCancel);
+    }
+
+    function assignedDriverRideUpdate() {
+      let prev = resource.data.status;
+      let next = request.resource.data.status;
+      let validTransition =
+        (prev == 'accepted' && next == 'arriving') ||
+        (prev == 'arriving' && next == 'inProgress') ||
+        (prev == 'inProgress' && next == 'completed') ||
+        (prev in ['accepted', 'arriving', 'inProgress'] &&
+         next == 'cancelled' &&
+         (!('cancelledBy' in request.resource.data) ||
+          request.resource.data.cancelledBy == null ||
+          request.resource.data.cancelledBy == request.auth.uid));
+      return resource.data.driverId != null &&
+        resource.data.driverId == request.auth.uid &&
+        areImmutableFieldsUnchanged(['driverId', 'agreedFarePkr', 'proposedFarePkr']) &&
+        validTransition;
+    }
+
+    function driverOfferStatusUpdate() {
+      return isOnlineVerifiedDriver() &&
+        resource.data.status == 'requested' &&
+        request.resource.data.status == 'offered' &&
+        (!('driverId' in request.resource.data) || request.resource.data.driverId == null) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Users
+    match /users/{userId} {
+      // Prototype note: authenticated users can read profiles per app spec.
+      // Consider separating PII (email/phone) into a private doc before wide launch.
+      allow read: if isAuthenticated();
+
+      allow create: if isOwner(userId) &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.uid == userId;
+
+      allow update: if isOwner(userId) &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+    }
+
+    // 2. Drivers
+    match /drivers/{driverId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isOwner(driverId) &&
+        isValidDriver(request.resource.data) &&
+        request.resource.data.uid == driverId &&
+        request.resource.data.verified == false;
+
+      allow update: if isOwner(driverId) &&
+        isValidDriver(request.resource.data) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.verified == resource.data.verified;
+
+      allow delete: if false;
+    }
+
+    // 3. Rides
+    match /rides/{rideId} {
+      allow read: if isAuthenticated() && (
+        resource.data.passengerId == request.auth.uid ||
+        resource.data.driverId == request.auth.uid ||
+        (resource.data.status in ['requested', 'offered'] && isOnlineVerifiedDriver())
+      );
+
+      allow create: if isAuthenticated() &&
+        isValidRide(request.resource.data) &&
+        request.resource.data.id == rideId &&
+        request.resource.data.passengerId == request.auth.uid &&
+        request.resource.data.status == 'requested' &&
+        (!('driverId' in request.resource.data) || request.resource.data.driverId == null) &&
+        (!('agreedFarePkr' in request.resource.data) || request.resource.data.agreedFarePkr == null);
+
+      allow update: if isAuthenticated() &&
+        isValidRide(request.resource.data) &&
+        areImmutableFieldsUnchanged([
+          'id', 'passengerId', 'passengerName', 'pickup', 'dropoff',
+          'distanceKm', 'durationMin', 'suggestedFarePkr', 'paymentMethod', 'createdAt'
+        ]) &&
+        (passengerRideUpdate() || assignedDriverRideUpdate() || driverOfferStatusUpdate());
+
+      allow delete: if false;
+
+      // 4. Ride Offers
+      match /offers/{offerId} {
+        allow read: if isAuthenticated() && (
+          resource.data.driverId == request.auth.uid ||
+          (rideExists(rideId) && getRide(rideId).passengerId == request.auth.uid)
+        );
+
+        allow create: if isOnlineVerifiedDriver() &&
+          isValidOffer(request.resource.data) &&
+          request.resource.data.id == offerId &&
+          request.resource.data.rideId == rideId &&
+          request.resource.data.driverId == request.auth.uid &&
+          request.resource.data.status == 'pending' &&
+          rideExists(rideId) &&
+          getRide(rideId).status in ['requested', 'offered'];
+
+        allow update: if isAuthenticated() &&
+          isValidOffer(request.resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+          (
+            (rideExists(rideId) &&
+             getRide(rideId).passengerId == request.auth.uid &&
+             resource.data.status == 'pending' &&
+             request.resource.data.status in ['accepted', 'declined', 'expired']) ||
+            (resource.data.driverId == request.auth.uid &&
+             resource.data.status == 'pending' &&
+             request.resource.data.status == 'expired')
+          );
+
+        allow delete: if false;
+      }
+
+      // 5. Ride Chat Messages (immutable)
+      match /messages/{messageId} {
+        allow read: if isRideParticipant(rideId);
+
+        allow create: if isRideParticipant(rideId) &&
+          isValidMessage(request.resource.data) &&
+          request.resource.data.senderId == request.auth.uid;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // 6. Ratings (immutable)
+    match /ratings/{ratingId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isValidRating(request.resource.data) &&
+        request.resource.data.fromUserId == request.auth.uid &&
+        request.resource.data.fromUserId != request.resource.data.toUserId;
+
+      allow update, delete: if false;
+    }
+
+    // 7. Saved Places (owner only)
+    match /savedPlaces/{placeId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      allow create: if isAuthenticated() &&
+        isValidSavedPlace(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid;
+
+      allow update: if isAuthenticated() &&
+        resource.data.userId == request.auth.uid &&
+        isValidSavedPlace(request.resource.data) &&
+        request.resource.data.userId == resource.data.userId;
+
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // 8. SOS Events (owner read/create only, no client update/delete)
+    match /sosEvents/{eventId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      allow create: if isAuthenticated() &&
+        isValidSosEvent(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.resolved == false;
+
+      allow update, delete: if false;
+    }
+
+    // 9. Config (read-only for authenticated users)
+    match /config/{docId} {
+      allow read: if isAuthenticated();
+      allow write: if false;
+    }
+
+    // Default catch-all deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
