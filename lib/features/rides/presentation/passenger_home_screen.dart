@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/l10n/app_localizations.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/services/nominatim_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/fairgo_logo.dart';
@@ -31,11 +32,61 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
   final MapController _mapController = MapController();
 
   void _openSearchSheet() {
+    final current = ref.read(rideControllerProvider);
+    final labelParts = current.pickupLabel.split(',');
+    final cityGuess = labelParts.isNotEmpty ? labelParts.last.trim() : null;
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (_) => DestinationSearchSheet(
+        biasCenter: current.currentLocation,
+        currentCity: cityGuess,
         onSelect: (place) async {
+          final distKm = LocationSearchHelper.haversineKm(
+            current.currentLocation.latitude,
+            current.currentLocation.longitude,
+            place.lat,
+            place.lng,
+          );
+          if (distKm > 150.0) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                backgroundColor: AppColors.error,
+                content: Text(
+                  'Destination is ${distKm.round()} km away (max 150 km for city rides).',
+                ),
+              ),
+            );
+            return;
+          }
+          if (distKm < 0.2 && mounted) {
+            final proceed = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => AlertDialog(
+                title: const Text('Very Short Trip'),
+                content: const Text(
+                  'Pickup and destination are less than 200 m apart. Continue anyway?',
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(100, 40),
+                    ),
+                    child: const Text('Continue'),
+                  ),
+                ],
+              ),
+            );
+            if (proceed != true) return;
+          }
+
           await ref
               .read(rideControllerProvider.notifier)
               .selectDestination(place);

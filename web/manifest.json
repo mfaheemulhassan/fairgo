@@ -1,11 +1,11 @@
 {
-    "name": "fairgo",
-    "short_name": "fairgo",
+    "name": "FairGo - Fair rides, fair prices",
+    "short_name": "FairGo",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#093B27",
     "theme_color": "#0F5C3E",
-    "description": "A new Flutter project.",
+    "description": "Your ride. Your fair price. Transparent ride-hailing with live fare negotiation.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 120" width="360" height="120">
+  <defs>
+    <linearGradient id="fg-full-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#093B27"/>
+      <stop offset="50%" stop-color="#0F5C3E"/>
+      <stop offset="100%" stop-color="#1E7E56"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="10" width="100" height="100" rx="24" fill="url(#fg-full-grad)"/>
+  <path d="M36 82 C36 58, 55 53, 66 43 C71 38, 76 38, 78 45" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="36" cy="82" r="8" fill="#FFFFFF"/>
+  <circle cx="78" cy="39" r="10" fill="#F5A623"/>
+  <text x="128" y="76" font-family="Plus Jakarta Sans, Inter, system-ui, sans-serif" font-size="56" font-weight="800" letter-spacing="-1.5" fill="#093B27">Fair<tspan fill="#F5A623">Go</tspan></text>
+</svg>

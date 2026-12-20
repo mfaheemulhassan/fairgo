@@ -14,10 +14,11 @@ rules_version = '2';
 //   - name: string (required, 1..100 chars)
 //   - phone: string (required, 0..30 chars)
 //   - photoUrl: string (required, empty or valid http/https URL, <= 500 chars)
-//   - role: string (required, 'passenger' | 'driver')
+//   - role: string (required, 'passenger' | 'driver' on create; console-assigned 'admin' preserved on update)
 //   - rating: number (required, 0..5)
 //   - totalRides: int (required, 0..1000000)
 //   - preferredLanguage: string (required, 2..10 chars)
+//   - walletBalancePkr: number (optional, 0..10000000)
 //   - createdAt: timestamp (required, immutable)
 //
 // Collection: drivers/{driverId}
@@ -28,14 +29,19 @@ rules_version = '2';
 //   - photoUrl: string (required, empty or valid http/https URL, <= 500 chars)
 //   - phone: string (required, 0..30 chars)
 //   - vehicle: map (required: make, model, color, plateNumber, category)
-//   - documents: map (required: cnicUrl, licenseUrl, registrationUrl)
+//   - documents: map (required: cnicUrl, licenseUrl, registrationUrl; optional: vehiclePhotoUrl)
 //   - isOnline: bool (required)
 //   - verified: bool (required, must be false on create, immutable on client update)
+//   - verificationStatus: string (optional, 'pending'|'approved'|'rejected', immutable on client update)
+//   - rejectionReason: string | null (optional, 0..500 chars when non-null)
 //   - location: map (required: lat, lng, heading)
 //   - geohash: string (required, 0..20 chars)
 //   - geo: map (required: geohash, geopoint)
 //   - rating: number (required, 0..5)
 //   - totalRides: int (required, 0..1000000)
+//   - earningsTodayPkr: number (optional, 0..100000000)
+//   - earningsWeekPkr: number (optional, 0..100000000)
+//   - earningsTotalPkr: number (optional, 0..100000000)
 //   - updatedAt: timestamp (required)
 //
 // Collection: rides/{rideId}
@@ -54,11 +60,17 @@ rules_version = '2';
 //   - paymentMethod: string (required, immutable: 'cash'|'wallet')
 //   - driverId: string | null (optional, 1..128 chars when non-null)
 //   - driverName: string | null (optional, 0..100 chars when non-null)
+//   - driverPhotoUrl: string | null (optional, empty or valid http/https URL when non-null)
 //   - driverVehicle: string | null (optional, 0..100 chars when non-null)
 //   - driverPlate: string | null (optional, 0..30 chars when non-null)
 //   - driverPhone: string | null (optional, 0..30 chars when non-null)
 //   - driverRating: number | null (optional, 0..5 when non-null)
+//   - passengerRating: number (optional, 0..5)
 //   - agreedFarePkr: number | null (optional, > 0 && <= 500000 when non-null)
+//   - tripPin: string | null (optional, 4..8 chars when non-null)
+//   - scheduledAt: timestamp | null (optional)
+//   - promoCode: string | null (optional, 0..32 chars when non-null)
+//   - discountPkr: number (optional, 0..500000)
 //   - cancelReason: string | null (optional, 0..300 chars when non-null)
 //   - cancelledBy: string | null (optional, 1..128 chars when non-null)
 //   - createdAt: timestamp (required, immutable)
@@ -80,6 +92,7 @@ rules_version = '2';
 //   - etaMinutes: int (required, immutable, 1..240)
 //   - status: string (required: 'pending'|'accepted'|'declined'|'expired')
 //   - createdAt: timestamp (required, immutable)
+//   - expiresAt: timestamp | null (optional, immutable)
 //
 // Subcollection: rides/{rideId}/messages/{messageId}
 // Fields:
@@ -116,6 +129,16 @@ rules_version = '2';
 //   - resolved: bool (required, must be false on create)
 //   - createdAt: timestamp (required)
 //   (No client update/delete)
+//
+// Collection: walletTransactions/{txId}
+// Fields:
+//   - userId: string (required, matches auth.uid, 1..128 chars)
+//   - amountPkr: number (required, -10000000..10000000)
+//   - type: string (required: 'topUp'|'ridePayment'|'promoCredit'|'refund')
+//   - title: string (required, 1..120 chars)
+//   - rideId: string | null (optional, 1..128 chars when non-null)
+//   - createdAt: timestamp (required)
+//   (Owner-only read/create, no client update/delete)
 //
 // Collection: config/{docId}
 // Read-only for authenticated users (e.g. config/pricing). No client writes.
@@ -189,6 +212,23 @@ service cloud.firestore {
         (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
     }
 
+    function isOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptionalNullableUrl(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidOptionalUrl(data[field]);
+    }
+
+    function isOptionalNullableTimestamp(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] is timestamp;
+    }
+
     // Driver & Ride relationship helpers
     function driverPath(uid) {
       return /databases/$(database)/documents/drivers/$(uid);
@@ -227,19 +267,25 @@ service cloud.firestore {
     function isValidUser(data) {
       let allowed = [
         'uid', 'email', 'name', 'phone', 'photoUrl',
+        'role', 'rating', 'totalRides', 'preferredLanguage',
+        'walletBalancePkr', 'createdAt'
+      ];
+      let required = [
+        'uid', 'email', 'name', 'phone', 'photoUrl',
         'role', 'rating', 'totalRides', 'preferredLanguage', 'createdAt'
       ];
       return hasOnlyAllowedFields(allowed) &&
-        hasRequiredFields(allowed) &&
+        hasRequiredFields(required) &&
         isValidString(data.uid, 1, 128) &&
         isValidEmail(data.email) &&
         isValidString(data.name, 1, 100) &&
         isValidString(data.phone, 0, 30) &&
         isValidOptionalUrl(data.photoUrl) &&
-        data.role in ['passenger', 'driver'] &&
+        data.role in ['passenger', 'driver', 'admin'] &&
         data.rating is number && data.rating >= 0 && data.rating <= 5 &&
         data.totalRides is int && data.totalRides >= 0 && data.totalRides <= 1000000 &&
         isValidString(data.preferredLanguage, 2, 10) &&
+        isOptionalNumber(data, 'walletBalancePkr', 0, 10000000) &&
         data.createdAt is timestamp;
     }
 
@@ -256,13 +302,15 @@ service cloud.firestore {
     }
 
     function isValidDriverDocuments(d) {
-      let keys = ['cnicUrl', 'licenseUrl', 'registrationUrl'];
+      let allowedKeys = ['cnicUrl', 'licenseUrl', 'registrationUrl', 'vehiclePhotoUrl'];
+      let requiredKeys = ['cnicUrl', 'licenseUrl', 'registrationUrl'];
       return d is map &&
-        d.keys().hasOnly(keys) &&
-        d.keys().hasAll(keys) &&
+        d.keys().hasOnly(allowedKeys) &&
+        d.keys().hasAll(requiredKeys) &&
         isValidOptionalUrl(d.cnicUrl) &&
         isValidOptionalUrl(d.licenseUrl) &&
-        isValidOptionalUrl(d.registrationUrl);
+        isValidOptionalUrl(d.registrationUrl) &&
+        isOptionalNullableUrl(d, 'vehiclePhotoUrl');
     }
 
     function isValidDriverLocation(loc) {
@@ -287,11 +335,17 @@ service cloud.firestore {
     function isValidDriver(data) {
       let allowed = [
         'uid', 'name', 'photoUrl', 'phone', 'vehicle', 'documents',
+        'isOnline', 'verified', 'verificationStatus', 'rejectionReason',
+        'location', 'geohash', 'geo', 'rating', 'totalRides',
+        'earningsTodayPkr', 'earningsWeekPkr', 'earningsTotalPkr', 'updatedAt'
+      ];
+      let required = [
+        'uid', 'name', 'photoUrl', 'phone', 'vehicle', 'documents',
         'isOnline', 'verified', 'location', 'geohash', 'geo',
         'rating', 'totalRides', 'updatedAt'
       ];
       return hasOnlyAllowedFields(allowed) &&
-        hasRequiredFields(allowed) &&
+        hasRequiredFields(required) &&
         isValidString(data.uid, 1, 128) &&
         isValidString(data.name, 1, 100) &&
         isValidOptionalUrl(data.photoUrl) &&
@@ -300,11 +354,17 @@ service cloud.firestore {
         isValidDriverDocuments(data.documents) &&
         data.isOnline is bool &&
         data.verified is bool &&
+        (!('verificationStatus' in data) ||
+          data.verificationStatus in ['pending', 'approved', 'rejected']) &&
+        isOptionalNullableString(data, 'rejectionReason', 0, 500) &&
         isValidDriverLocation(data.location) &&
         isValidString(data.geohash, 0, 20) &&
         isValidGeo(data.geo) &&
         data.rating is number && data.rating >= 0 && data.rating <= 5 &&
         data.totalRides is int && data.totalRides >= 0 && data.totalRides <= 1000000 &&
+        isOptionalNumber(data, 'earningsTodayPkr', 0, 100000000) &&
+        isOptionalNumber(data, 'earningsWeekPkr', 0, 100000000) &&
+        isOptionalNumber(data, 'earningsTotalPkr', 0, 100000000) &&
         data.updatedAt is timestamp;
     }
 
@@ -323,9 +383,11 @@ service cloud.firestore {
       let allowed = [
         'id', 'passengerId', 'passengerName', 'pickup', 'dropoff',
         'distanceKm', 'durationMin', 'suggestedFarePkr', 'proposedFarePkr',
-        'status', 'paymentMethod', 'driverId', 'driverName', 'driverVehicle',
-        'driverPlate', 'driverPhone', 'driverRating', 'agreedFarePkr',
-        'cancelReason', 'cancelledBy', 'createdAt', 'updatedAt'
+        'status', 'paymentMethod', 'driverId', 'driverName', 'driverPhotoUrl',
+        'driverVehicle', 'driverPlate', 'driverPhone', 'driverRating',
+        'passengerRating', 'agreedFarePkr', 'tripPin', 'scheduledAt',
+        'promoCode', 'discountPkr', 'cancelReason', 'cancelledBy',
+        'createdAt', 'updatedAt'
       ];
       let required = [
         'id', 'passengerId', 'passengerName', 'pickup', 'dropoff',
@@ -347,11 +409,17 @@ service cloud.firestore {
         data.paymentMethod in ['cash', 'wallet'] &&
         isOptionalNullableString(data, 'driverId', 1, 128) &&
         isOptionalNullableString(data, 'driverName', 0, 100) &&
+        isOptionalNullableUrl(data, 'driverPhotoUrl') &&
         isOptionalNullableString(data, 'driverVehicle', 0, 100) &&
         isOptionalNullableString(data, 'driverPlate', 0, 30) &&
         isOptionalNullableString(data, 'driverPhone', 0, 30) &&
         isOptionalNullableNumber(data, 'driverRating', 0, 5) &&
+        isOptionalNumber(data, 'passengerRating', 0, 5) &&
         isOptionalNullableNumber(data, 'agreedFarePkr', 0.01, 500000) &&
+        isOptionalNullableString(data, 'tripPin', 4, 8) &&
+        isOptionalNullableTimestamp(data, 'scheduledAt') &&
+        isOptionalNullableString(data, 'promoCode', 0, 32) &&
+        isOptionalNumber(data, 'discountPkr', 0, 500000) &&
         isOptionalNullableString(data, 'cancelReason', 0, 300) &&
         isOptionalNullableString(data, 'cancelledBy', 1, 128) &&
         data.createdAt is timestamp &&
@@ -362,10 +430,15 @@ service cloud.firestore {
       let allowed = [
         'id', 'rideId', 'driverId', 'driverName', 'driverPhotoUrl',
         'driverPhone', 'driverVehicle', 'driverPlate', 'driverRating',
+        'price', 'etaMinutes', 'status', 'createdAt', 'expiresAt'
+      ];
+      let required = [
+        'id', 'rideId', 'driverId', 'driverName', 'driverPhotoUrl',
+        'driverPhone', 'driverVehicle', 'driverPlate', 'driverRating',
         'price', 'etaMinutes', 'status', 'createdAt'
       ];
       return hasOnlyAllowedFields(allowed) &&
-        hasRequiredFields(allowed) &&
+        hasRequiredFields(required) &&
         isValidString(data.id, 1, 128) &&
         isValidString(data.rideId, 1, 128) &&
         isValidString(data.driverId, 1, 128) &&
@@ -378,7 +451,8 @@ service cloud.firestore {
         data.price is number && data.price > 0 && data.price <= 500000 &&
         data.etaMinutes is int && data.etaMinutes >= 1 && data.etaMinutes <= 240 &&
         data.status in ['pending', 'accepted', 'declined', 'expired'] &&
-        data.createdAt is timestamp;
+        data.createdAt is timestamp &&
+        isOptionalNullableTimestamp(data, 'expiresAt');
     }
 
     function isValidMessage(data) {
@@ -423,6 +497,19 @@ service cloud.firestore {
         isValidLng(data.lng) &&
         isValidString(data.note, 0, 500) &&
         data.resolved is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidWalletTransaction(data) {
+      let allowed = ['userId', 'amountPkr', 'type', 'title', 'rideId', 'createdAt'];
+      let required = ['userId', 'amountPkr', 'type', 'title', 'createdAt'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(required) &&
+        isValidString(data.userId, 1, 128) &&
+        data.amountPkr is number && data.amountPkr >= -10000000 && data.amountPkr <= 10000000 &&
+        data.type in ['topUp', 'ridePayment', 'promoCredit', 'refund'] &&
+        isValidString(data.title, 1, 120) &&
+        isOptionalNullableString(data, 'rideId', 1, 128) &&
         data.createdAt is timestamp;
     }
 
@@ -486,14 +573,20 @@ service cloud.firestore {
       // Consider separating PII (email/phone) into a private doc before wide launch.
       allow read: if isAuthenticated();
 
+      // Users can NEVER self-assign 'admin'. To grant admin privileges,
+      // set users/{uid}.role = 'admin' directly in the Firebase Console.
       allow create: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
-        request.resource.data.uid == userId;
+        request.resource.data.uid == userId &&
+        request.resource.data.role in ['passenger', 'driver'];
 
+      // Allow role to be 'passenger' or 'driver', OR remain unchanged if it
+      // was already 'admin' (assigned via Firebase Console).
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
-        request.resource.data.uid == resource.data.uid &&
-        request.resource.data.createdAt == resource.data.createdAt;
+        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
+        (request.resource.data.role in ['passenger', 'driver'] ||
+         request.resource.data.role == resource.data.role);
 
       allow delete: if false;
     }
@@ -505,12 +598,24 @@ service cloud.firestore {
       allow create: if isOwner(driverId) &&
         isValidDriver(request.resource.data) &&
         request.resource.data.uid == driverId &&
-        request.resource.data.verified == false;
+        request.resource.data.verified == false &&
+        (!('verificationStatus' in request.resource.data) ||
+         request.resource.data.verificationStatus == 'pending');
 
       allow update: if isOwner(driverId) &&
         isValidDriver(request.resource.data) &&
         request.resource.data.uid == resource.data.uid &&
-        request.resource.data.verified == resource.data.verified;
+        request.resource.data.verified == resource.data.verified &&
+        (
+          (!('verificationStatus' in request.resource.data) &&
+           !('verificationStatus' in resource.data)) ||
+          ('verificationStatus' in resource.data &&
+           'verificationStatus' in request.resource.data &&
+           request.resource.data.verificationStatus == resource.data.verificationStatus) ||
+          (!('verificationStatus' in resource.data) &&
+           'verificationStatus' in request.resource.data &&
+           request.resource.data.verificationStatus == (resource.data.verified ? 'approved' : 'pending'))
+        );
 
       allow delete: if false;
     }
@@ -625,7 +730,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 9. Config (read-only for authenticated users)
+    // 9. Wallet Transactions (owner-only read/create, no client update/delete)
+    match /walletTransactions/{txId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+
+      allow create: if isAuthenticated() &&
+        isValidWalletTransaction(request.resource.data) &&
+        request.resource.data.userId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // 10. Config (read-only for authenticated users)
     match /config/{docId} {
       allow read: if isAuthenticated();
       allow write: if false;

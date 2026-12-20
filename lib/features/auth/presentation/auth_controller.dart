@@ -1,5 +1,4 @@
-import 'dart:typed_data';
-
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/app_providers.dart';
@@ -9,6 +8,43 @@ import '../domain/user_model.dart';
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepository(),
 );
+
+/// Maps raw Firebase Auth/Firestore exceptions to friendly user messages.
+/// Never leaks raw error codes to the UI.
+String mapAuthErrorToMessage(Object e) {
+  final raw = e.toString().toLowerCase();
+  if (raw.contains('configuration-not-found') ||
+      raw.contains('operation-not-allowed')) {
+    return "Sign-in isn't enabled for this project yet, please contact the admin.";
+  }
+  if (raw.contains('invalid-credential') ||
+      raw.contains('wrong-password') ||
+      raw.contains('user-not-found')) {
+    return 'Incorrect email or password. Please try again.';
+  }
+  if (raw.contains('email-already-in-use')) {
+    return 'An account already exists with this email. Try signing in instead.';
+  }
+  if (raw.contains('weak-password')) {
+    return 'Please choose a stronger password (at least 6 characters).';
+  }
+  if (raw.contains('invalid-email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (raw.contains('too-many-requests')) {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
+  if (raw.contains('popup-closed-by-user') || raw.contains('canceled')) {
+    return 'Sign-in was cancelled.';
+  }
+  if (raw.contains('permission-denied')) {
+    return 'Could not save your profile due to database permissions. Please contact the admin.';
+  }
+  if (raw.contains('network-request-failed') || raw.contains('unavailable')) {
+    return 'Network error. Please check your internet connection.';
+  }
+  return 'Something went wrong during sign-in. Please try again.';
+}
 
 class AuthState {
   const AuthState({
@@ -69,9 +105,24 @@ class AuthController extends Notifier<AuthState> {
           hasSelectedRole: true,
         );
       } else {
-        state = state.copyWith(isLoading: false);
+        // Profile document missing — create a baseline profile and ask user to choose role.
+        final created = UserModel(
+          uid: fbUser.uid,
+          email: fbUser.email ?? '',
+          name: fbUser.displayName ?? 'FairGo User',
+          phone: fbUser.phoneNumber ?? '',
+          photoUrl: fbUser.photoURL ?? '',
+          createdAt: DateTime.now(),
+        );
+        await _repo.updateUserProfile(created);
+        state = state.copyWith(
+          user: created,
+          isLoading: false,
+          hasSelectedRole: false,
+        );
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Restore session failed: $e');
       state = state.copyWith(isLoading: false);
     }
   }
@@ -79,18 +130,21 @@ class AuthController extends Notifier<AuthState> {
   Future<bool> signInWithEmail(String email, String password) async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final user = await _repo.signInWithEmail(email: email, password: password);
+      final result =
+          await _repo.signInWithEmail(email: email, password: password);
       state = state.copyWith(
-        user: user,
+        user: result.user,
         isLoading: false,
         isDemoMode: false,
-        hasSelectedRole: true,
+        // If profile was missing and just created, route user to Role Selection!
+        hasSelectedRole: !result.isNewProfile,
       );
       return true;
     } catch (e) {
+      debugPrint('Email sign-in error: $e');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _friendlyError(e),
+        errorMessage: mapAuthErrorToMessage(e),
       );
       return false;
     }
@@ -118,9 +172,10 @@ class AuthController extends Notifier<AuthState> {
       );
       return true;
     } catch (e) {
+      debugPrint('Email sign-up error: $e');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _friendlyError(e),
+        errorMessage: mapAuthErrorToMessage(e),
       );
       return false;
     }
@@ -129,18 +184,19 @@ class AuthController extends Notifier<AuthState> {
   Future<bool> signInWithGoogle() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final user = await _repo.signInWithGoogle();
+      final result = await _repo.signInWithGoogle();
       state = state.copyWith(
-        user: user,
+        user: result.user,
         isLoading: false,
         isDemoMode: false,
-        hasSelectedRole: true,
+        hasSelectedRole: !result.isNewProfile,
       );
       return true;
     } catch (e) {
+      debugPrint('Google sign-in error: $e');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _friendlyError(e),
+        errorMessage: mapAuthErrorToMessage(e),
       );
       return false;
     }
@@ -154,16 +210,21 @@ class AuthController extends Notifier<AuthState> {
     );
   }
 
-  Future<void> selectRole(UserRole role) async {
+  Future<bool> selectRole(UserRole role) async {
     final current = state.user;
-    if (current == null) return;
+    if (current == null) return false;
     final updated = current.copyWith(role: role);
-    state = state.copyWith(user: updated, hasSelectedRole: true);
+    state = state.copyWith(user: updated, hasSelectedRole: true, clearError: true);
     if (!state.isDemoMode && ref.read(firebaseReadyProvider)) {
       try {
         await _repo.updateUserProfile(updated);
-      } catch (_) {}
+      } catch (e) {
+        debugPrint('Role save failed: $e');
+        state = state.copyWith(errorMessage: mapAuthErrorToMessage(e));
+        return false;
+      }
     }
+    return true;
   }
 
   Future<bool> updateProfile({
@@ -195,9 +256,10 @@ class AuthController extends Notifier<AuthState> {
       state = state.copyWith(user: updated, isLoading: false);
       return true;
     } catch (e) {
+      debugPrint('Update profile error: $e');
       state = state.copyWith(
         isLoading: false,
-        errorMessage: _friendlyError(e),
+        errorMessage: mapAuthErrorToMessage(e),
       );
       return false;
     }
@@ -210,23 +272,6 @@ class AuthController extends Notifier<AuthState> {
       } catch (_) {}
     }
     state = const AuthState();
-  }
-
-  String _friendlyError(Object e) {
-    final raw = e.toString().replaceFirst('Exception: ', '');
-    if (raw.contains('invalid-credential') || raw.contains('wrong-password')) {
-      return 'Incorrect email or password.';
-    }
-    if (raw.contains('email-already-in-use')) {
-      return 'An account already exists for that email.';
-    }
-    if (raw.contains('weak-password')) {
-      return 'Password should be at least 6 characters.';
-    }
-    if (raw.contains('network-request-failed')) {
-      return 'Network error. Please check your connection.';
-    }
-    return raw;
   }
 }
 

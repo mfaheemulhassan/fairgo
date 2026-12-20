@@ -7,6 +7,16 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../../../core/config/app_config.dart';
 import '../domain/user_model.dart';
 
+class AuthSignInResult {
+  const AuthSignInResult({
+    required this.user,
+    required this.isNewProfile,
+  });
+
+  final UserModel user;
+  final bool isNewProfile;
+}
+
 class AuthRepository {
   AuthRepository({
     FirebaseAuth? auth,
@@ -42,7 +52,47 @@ class AuthRepository {
     });
   }
 
-  Future<UserModel> signInWithEmail({
+  Future<AuthSignInResult> _ensureProfileExists(
+    User user, {
+    String? fallbackName,
+    String? fallbackEmail,
+    String fallbackPhone = '',
+  }) async {
+    final existing = await fetchUserProfile(user.uid);
+    if (existing != null) {
+      return AuthSignInResult(user: existing, isNewProfile: false);
+    }
+
+    final email = (user.email?.trim().isNotEmpty ?? false)
+        ? user.email!.trim()
+        : (fallbackEmail?.trim() ?? '');
+    final displayName = (user.displayName?.trim().isNotEmpty ?? false)
+        ? user.displayName!.trim()
+        : (fallbackName?.trim().isNotEmpty ?? false)
+            ? fallbackName!.trim()
+            : (email.contains('@') ? email.split('@').first : 'FairGo User');
+
+    final profile = UserModel(
+      uid: user.uid,
+      email: email,
+      name: displayName,
+      phone: user.phoneNumber?.trim().isNotEmpty == true
+          ? user.phoneNumber!.trim()
+          : fallbackPhone.trim(),
+      photoUrl: user.photoURL ?? '',
+      role: UserRole.passenger,
+      createdAt: DateTime.now(),
+    );
+
+    await _firestore
+        .collection(AppConfig.usersCollection)
+        .doc(user.uid)
+        .set(profile.toMap(), SetOptions(merge: true));
+
+    return AuthSignInResult(user: profile, isNewProfile: true);
+  }
+
+  Future<AuthSignInResult> signInWithEmail({
     required String email,
     required String password,
   }) async {
@@ -54,20 +104,7 @@ class AuthRepository {
     if (user == null) {
       throw Exception('Sign in failed. Please try again.');
     }
-    final existing = await fetchUserProfile(user.uid);
-    if (existing != null) return existing;
-
-    final created = UserModel(
-      uid: user.uid,
-      email: user.email ?? email.trim(),
-      name: user.displayName ?? email.split('@').first,
-      photoUrl: user.photoURL ?? '',
-    );
-    await _firestore
-        .collection(AppConfig.usersCollection)
-        .doc(user.uid)
-        .set(created.toMap(), SetOptions(merge: true));
-    return created;
+    return _ensureProfileExists(user, fallbackEmail: email);
   }
 
   Future<UserModel> signUpWithEmail({
@@ -85,14 +122,20 @@ class AuthRepository {
       throw Exception('Account creation failed. Please try again.');
     }
     await user.updateDisplayName(name.trim());
+
     final profile = UserModel(
       uid: user.uid,
-      email: user.email ?? email.trim(),
+      email: user.email?.trim().isNotEmpty == true
+          ? user.email!.trim()
+          : email.trim(),
       name: name.trim(),
       phone: phone.trim(),
       photoUrl: user.photoURL ?? '',
+      role: UserRole.passenger,
       createdAt: DateTime.now(),
     );
+
+    // Explicitly await Firestore write so any permission/rules failure surfaces immediately.
     await _firestore
         .collection(AppConfig.usersCollection)
         .doc(user.uid)
@@ -100,7 +143,7 @@ class AuthRepository {
     return profile;
   }
 
-  Future<UserModel> signInWithGoogle() async {
+  Future<AuthSignInResult> signInWithGoogle() async {
     UserCredential cred;
     if (kIsWeb) {
       final provider = GoogleAuthProvider();
@@ -120,22 +163,7 @@ class AuthRepository {
     if (user == null) {
       throw Exception('Google sign-in failed.');
     }
-    final existing = await fetchUserProfile(user.uid);
-    if (existing != null) return existing;
-
-    final profile = UserModel(
-      uid: user.uid,
-      email: user.email ?? '',
-      name: user.displayName ?? 'FairGo User',
-      phone: user.phoneNumber ?? '',
-      photoUrl: user.photoURL ?? '',
-      createdAt: DateTime.now(),
-    );
-    await _firestore
-        .collection(AppConfig.usersCollection)
-        .doc(user.uid)
-        .set(profile.toMap(), SetOptions(merge: true));
-    return profile;
+    return _ensureProfileExists(user, fallbackName: 'FairGo User');
   }
 
   Future<void> updateUserProfile(UserModel profile) async {

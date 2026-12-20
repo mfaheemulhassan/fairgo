@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -271,16 +272,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   icon: Icons.g_mobiledata_rounded,
                   onPressed: authState.isLoading ? null : _googleSignIn,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                ElevatedButton.icon(
-                  onPressed: _enterDemo,
-                  icon: const Icon(Icons.play_arrow_rounded),
-                  label: Text(l10n.continueDemo),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accent,
-                    foregroundColor: AppColors.onAccentContainer,
+                if (kDebugMode) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  ElevatedButton.icon(
+                    onPressed: _enterDemo,
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: Text(l10n.continueDemo),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.accent,
+                      foregroundColor: AppColors.onAccentContainer,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,

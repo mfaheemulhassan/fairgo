@@ -6,7 +6,14 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="FairGo — Your ride, your fair price. Transparent ride-hailing with live fare negotiation.">
+  <meta name="description" content="FairGo - Fair rides, fair prices. Transparent inDrive-style ride-hailing with live fare negotiation, safety PIN, and Urdu RTL support.">
+  <meta name="theme-color" content="#0F5C3E">
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:title" content="FairGo - Fair rides, fair prices">
+  <meta property="og:description" content="Propose your fair fare, compare nearby verified driver offers, and ride safely with live tracking and SOS.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="icons/Icon-512.png">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -17,7 +24,7 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>FairGo — Fair Ride-Hailing</title>
+  <title>FairGo - Fair rides, fair prices</title>
   <link rel="manifest" href="manifest.json">
 
   <style>
@@ -41,22 +48,22 @@
       transition: opacity 0.35s ease;
     }
     .fg-badge {
-      width: 72px;
-      height: 72px;
-      border-radius: 20px;
+      width: 76px;
+      height: 76px;
+      border-radius: 22px;
       background: rgba(255,255,255,0.14);
-      border: 2px solid rgba(245,166,35,0.75);
+      border: 2px solid rgba(245,166,35,0.8);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 32px;
+      font-size: 34px;
       font-weight: 800;
       margin-bottom: 16px;
       animation: pulse 1.3s ease-in-out infinite;
     }
-    .fg-title { font-size: 28px; font-weight: 800; letter-spacing: -0.6px; }
+    .fg-title { font-size: 30px; font-weight: 800; letter-spacing: -0.6px; }
     .fg-title span { color: #F5A623; }
-    .fg-sub { font-size: 13px; opacity: 0.82; margin-top: 6px; }
+    .fg-sub { font-size: 13px; opacity: 0.85; margin-top: 6px; }
     @keyframes pulse {
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.06); }
@@ -67,7 +74,7 @@
   <div id="fairgo-loader">
     <div class="fg-badge">F</div>
     <div class="fg-title">Fair<span>Go</span></div>
-    <div class="fg-sub">Loading your ride experience...</div>
+    <div class="fg-sub">Fair rides, fair prices</div>
   </div>
   <script>
     window.addEventListener('flutter-first-frame', function () {

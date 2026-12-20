@@ -78,6 +78,25 @@
    - `docs/PLATFORM_NOTES.md` (Android & iOS readiness + exact Xcode steps)
    - `docs/VIVA_GUIDE.md` (problem statement, formulas, 25 likely viva Q&As citing exact file names)
 
+### Final Mega Phase: Sign-Up Fix + Part A + Part B + Part C (Complete)
+1. **Critical Bug Fixed (`users/{uid}` missing on sign-up/Google sign-in)**:
+   - **Root cause**: `UserModel.toMap()` added `'walletBalancePkr'`, which was missing from `hasOnlyAllowedFields(allowed)` in `firestore.rules` `isValidUser(data)`, causing `PERMISSION_DENIED` on every create. `AuthController.selectRole()` also silently swallowed errors.
+   - **Fix**: Updated `firestore.rules` (via `firestore-rules-author`) to allow optional `walletBalancePkr`, all Phase 2 fields on `drivers`/`rides`/`offers`, added `walletTransactions` rule, and enforced `role in ['passenger', 'driver']` on create while preserving Console-assigned `'admin'` on update. Updated `auth_repository.dart` (`_ensureProfileExists` for sign-in & Google sign-in) and `auth_controller.dart` (surfaces errors, routes missing-profile logins to Role Selection, maps Firebase error codes to friendly messages). Added `test/auth_profile_test.dart`.
+   - **Admin role in Firestore**: Field `role`, value `"admin"` (set on `users/{uid}` in Firebase Console — clients can never self-assign `"admin"`).
+2. **Part A — Location & Map Fixes**:
+   - Photon primary (`https://photon.komoot.io/api/`) with lat/lon bias + Nominatim fallback (`countrycodes=pk`, ~40km `viewbox`, `bounded=0`, max 1 req/s).
+   - Pakistan-aware sector parsing & query contextualization (`E-11`, `F-7 Markaz`, `Blue Area`, `G-13/4`, `Bahria Town`, `DHA`, `Saddar`).
+   - Haversine distance ranking, 60 km local filter + "Search in all of Pakistan" chip, dedup within 250 m, recent searches cached in `SharedPreferences`, stale request token guard, >150 km rejection warning, <200 m confirmation dialog.
+   - Added `test/location_search_test.dart` (including mocked Islamabad E-11 vs Lahore test).
+3. **Part B — Logo & Branding**:
+   - Original SVG brand assets in `assets/brand/` (`logo_mark.svg`, `logo_mark_dark.svg`, `logo_full.svg`).
+   - PWA `web/manifest.json` (`display: standalone`) + Open Graph / theme-color / title in `web/index.html`.
+   - Added `AboutScreen` (`/about`) + `docs/BRAND.md`.
+   - Hidden "Try Demo Mode" behind `kDebugMode` on `auth_screen.dart`.
+   - Friendly auth error messages (including `configuration-not-found`).
+4. **Part C — Performance, Hosting, Platforms, Security & Viva Docs**:
+   - All verified in `docs/PERFORMANCE.md`, `docs/SCALABILITY.md`, `docs/PLATFORM_NOTES.md`, `docs/VIVA_GUIDE.md`.
+
 ---
 
 ## Commands to Run
