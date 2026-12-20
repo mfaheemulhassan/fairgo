@@ -167,10 +167,13 @@ class AuthRepository {
   }
 
   Future<void> updateUserProfile(UserModel profile) async {
+    final data = profile.toMap();
+    // Never overwrite immutable createdAt when updating an existing profile.
+    data.remove('createdAt');
     await _firestore
         .collection(AppConfig.usersCollection)
         .doc(profile.uid)
-        .set(profile.toMap(), SetOptions(merge: true));
+        .set(data, SetOptions(merge: true));
   }
 
   Future<String> uploadProfilePhoto({

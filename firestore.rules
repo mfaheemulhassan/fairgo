@@ -580,13 +580,11 @@ service cloud.firestore {
         request.resource.data.uid == userId &&
         request.resource.data.role in ['passenger', 'driver'];
 
-      // Allow role to be 'passenger' or 'driver', OR remain unchanged if it
-      // was already 'admin' (assigned via Firebase Console).
+      // Role is strictly immutable by the client after creation.
+      // Admins are assigned directly in the Firebase Console: users/{uid}.role = 'admin'.
       allow update: if isOwner(userId) &&
         isValidUser(request.resource.data) &&
-        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
-        (request.resource.data.role in ['passenger', 'driver'] ||
-         request.resource.data.role == resource.data.role);
+        areImmutableFieldsUnchanged(['uid', 'createdAt', 'role']);
 
       allow delete: if false;
     }
