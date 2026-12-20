@@ -9,7 +9,9 @@ import '../../../core/widgets/fairgo_button.dart';
 import '../../../core/widgets/fairgo_logo.dart';
 import '../../rides/data/demo_seed_service.dart';
 import '../../rides/domain/driver_model.dart';
+import '../../rides/domain/fairgo_place_model.dart';
 import '../../rides/domain/pricing_config.dart';
+import '../../rides/presentation/widgets/destination_search_sheet.dart';
 
 class AdminHomeScreen extends ConsumerStatefulWidget {
   const AdminHomeScreen({super.key});
@@ -53,7 +55,7 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const FairGoLogo(size: 24, showWordmark: true),
@@ -69,8 +71,10 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
             ),
           ],
           bottom: const TabBar(
+            isScrollable: true,
             tabs: [
               Tab(text: 'Drivers'),
+              Tab(text: 'Places'),
               Tab(text: 'SOS / Rides'),
               Tab(text: 'Pricing'),
             ],
@@ -156,7 +160,56 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
               },
             ),
 
-            // Tab 2: SOS & Live Rides Monitor
+            // Tab 2: Pending FairGo Places approval
+            StreamBuilder<List<FairGoPlace>>(
+              stream: ref.read(placesRepositoryProvider).watchPendingPlaces(),
+              builder: (context, snapshot) {
+                final items = snapshot.data ?? const [];
+                if (items.isEmpty) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(AppSpacing.xl),
+                      child: Text('No pending user-submitted places right now.'),
+                    ),
+                  );
+                }
+                return ListView.separated(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  itemCount: items.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, i) {
+                    final p = items[i];
+                    return Card(
+                      child: ListTile(
+                        title: Text(p.name),
+                        subtitle: Text('${p.category} • ${p.address}'),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Reject',
+                              icon: const Icon(Icons.close_rounded, color: AppColors.error),
+                              onPressed: () => ref
+                                  .read(placesRepositoryProvider)
+                                  .deletePlace(p.id),
+                            ),
+                            IconButton(
+                              tooltip: 'Approve',
+                              icon: const Icon(Icons.check_rounded, color: AppColors.success),
+                              onPressed: () => ref
+                                  .read(placesRepositoryProvider)
+                                  .approvePlace(p.id),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+
+            // Tab 3: SOS & Live Rides Monitor
             ListView(
               padding: const EdgeInsets.all(AppSpacing.md),
               children: const [

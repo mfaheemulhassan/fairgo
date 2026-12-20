@@ -143,6 +143,20 @@ rules_version = '2';
 // Collection: config/{docId}
 // Read-only for authenticated users (e.g. config/pricing). No client writes.
 //
+// Collection: places/{placeId}
+// Fields:
+//   - name: string (required, 1..120 chars)
+//   - nameLower: string (required, 1..120 chars)
+//   - category: string (required, 1..60 chars)
+//   - lat: number (required, -90..90)
+//   - lng: number (required, -180..180)
+//   - geohash: string (required, 0..20 chars)
+//   - address: string (required, 0..300 chars)
+//   - source: string (required, 'osm' | 'user'; must be 'user' on client create)
+//   - status: string (required, 'approved' | 'pending'; must be 'pending' on client create)
+//   - createdBy: string (required, 1..128 chars; matches creator auth.uid on create)
+//   - createdAt: timestamp (required)
+//
 // ===============================================================
 
 service cloud.firestore {
@@ -158,6 +172,12 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
     function hasRequiredFields(fields) {
@@ -513,6 +533,26 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidPlace(data) {
+      let allowed = [
+        'name', 'nameLower', 'category', 'lat', 'lng', 'geohash',
+        'address', 'source', 'status', 'createdBy', 'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.nameLower, 1, 120) &&
+        isValidString(data.category, 1, 60) &&
+        isValidLat(data.lat) &&
+        isValidLng(data.lng) &&
+        isValidString(data.geohash, 0, 20) &&
+        isValidString(data.address, 0, 300) &&
+        data.source in ['osm', 'user'] &&
+        data.status in ['approved', 'pending'] &&
+        isValidString(data.createdBy, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
     // ===============================================================
     // Ride Transition Helpers
     // ===============================================================
@@ -743,6 +783,24 @@ service cloud.firestore {
     match /config/{docId} {
       allow read: if isAuthenticated();
       allow write: if false;
+    }
+
+    // 11. Places (approved readable by authenticated users; users submit pending)
+    match /places/{placeId} {
+      allow read: if isAuthenticated() && (
+        resource.data.status == 'approved' ||
+        resource.data.createdBy == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isAuthenticated() &&
+        isValidPlace(request.resource.data) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.source == 'user';
+
+      allow update: if isAdmin() && isValidPlace(request.resource.data);
+      allow delete: if isAdmin();
     }
 
     // Default catch-all deny

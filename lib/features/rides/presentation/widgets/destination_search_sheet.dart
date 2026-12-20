@@ -5,14 +5,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
-import '../../../../core/l10n/app_localizations.dart';
 import '../../../../core/providers/app_providers.dart';
 import '../../../../core/services/nominatim_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../../../core/utils/geohash.dart';
 import '../../../../core/widgets/state_views.dart';
+import '../../../auth/presentation/auth_controller.dart';
+import '../../data/places_repository.dart';
+import '../../domain/fairgo_place_model.dart';
+
+final placesRepositoryProvider = Provider<PlacesRepository>(
+  (ref) => PlacesRepository(),
+);
 
 class DestinationSearchSheet extends ConsumerStatefulWidget {
   const DestinationSearchSheet({
@@ -34,6 +42,7 @@ class DestinationSearchSheet extends ConsumerStatefulWidget {
 class _DestinationSearchSheetState
     extends ConsumerState<DestinationSearchSheet> {
   static const _recentKey = 'fairgo_recent_searches';
+  static const _uuid = Uuid();
   final _ctrl = TextEditingController();
   Timer? _debounce;
   int _requestToken = 0;
@@ -92,30 +101,139 @@ class _DestinationSearchSheetState
   Future<void> _runSearch(String query) async {
     final token = ++_requestToken;
     if (mounted) setState(() => _loading = true);
-    final items = await ref.read(nominatimServiceProvider).search(
-          query,
-          biasCenter: widget.biasCenter,
-          currentCity: widget.currentCity,
-          maxRadiusKm: 60.0,
-          searchAllPakistan: _searchAllPakistan,
-        );
-    // Drop stale in-flight responses if user kept typing.
+
+    final trimmed = query.trim();
+    // (a) Approved FairGo Places in Firestore (limit 8) + (b) Photon/Nominatim in parallel
+    final batches = await Future.wait([
+      trimmed.isNotEmpty && ref.read(firebaseReadyProvider)
+          ? ref.read(placesRepositoryProvider).searchApproved(
+                trimmed,
+                biasCenter: widget.biasCenter,
+              )
+          : Future.value(const <PlaceSuggestion>[]),
+      ref.read(nominatimServiceProvider).search(
+            trimmed,
+            biasCenter: widget.biasCenter,
+            currentCity: widget.currentCity,
+            maxRadiusKm: 60.0,
+            searchAllPakistan: _searchAllPakistan,
+          ),
+    ]);
+
     if (!mounted || token != _requestToken) return;
+    final merged = LocationSearchHelper.rankFilterAndDedupe(
+      raw: [...batches[0], ...batches[1]],
+      biasCenter: widget.biasCenter,
+      searchAllPakistan: true,
+    );
     setState(() {
-      _results = items;
+      _results = merged;
       _loading = false;
     });
   }
 
+  Future<void> _openAddPlaceDialog() async {
+    final nameCtrl = TextEditingController(text: _ctrl.text.trim());
+    var category = 'shop';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Add Missing Place'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Place name',
+                  hintText: 'e.g. Punjab Cash & Carry E-11',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: category,
+                decoration: const InputDecoration(labelText: 'Category'),
+                items: const [
+                  DropdownMenuItem(value: 'shop', child: Text('Shop / Mart')),
+                  DropdownMenuItem(value: 'amenity', child: Text('Restaurant / Clinic')),
+                  DropdownMenuItem(value: 'hostel', child: Text('Hostel / Hotel')),
+                  DropdownMenuItem(value: 'office', child: Text('Office / Building')),
+                  DropdownMenuItem(value: 'other', child: Text('Other')),
+                ],
+                onChanged: (v) {
+                  if (v != null) setLocal(() => category = v);
+                },
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Saves near (${widget.biasCenter.latitude.toStringAsFixed(4)}, ${widget.biasCenter.longitude.toStringAsFixed(4)}) as pending for admin approval. You can use it right now.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: ElevatedButton.styleFrom(minimumSize: const Size(100, 40)),
+              child: const Text('Use & Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final name = nameCtrl.text.trim();
+    nameCtrl.dispose();
+    if (ok != true || name.isEmpty || !mounted) return;
+
+    final auth = ref.read(authControllerProvider);
+    final suggestion = PlaceSuggestion(
+      title: name,
+      subtitle: '${widget.currentCity ?? 'Islamabad'} ($category)',
+      lat: widget.biasCenter.latitude + 0.008,
+      lng: widget.biasCenter.longitude + 0.006,
+      distanceKm: 1.0,
+    );
+
+    if (ref.read(firebaseReadyProvider) && auth.user != null && !auth.isDemoMode) {
+      try {
+        await ref.read(placesRepositoryProvider).createPendingPlace(
+              FairGoPlace(
+                id: _uuid.v4(),
+                name: name,
+                nameLower: name.toLowerCase(),
+                category: category,
+                lat: suggestion.lat,
+                lng: suggestion.lng,
+                geohash: GeohashHelper.encode(suggestion.lat, suggestion.lng),
+                address: suggestion.subtitle,
+                source: 'user',
+                status: 'pending',
+                createdBy: auth.user!.uid,
+                createdAt: DateTime.now(),
+              ),
+            );
+      } catch (_) {}
+    }
+
+    await _saveRecent(suggestion);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    widget.onSelect(suggestion);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final showingEmpty = _ctrl.text.trim().isEmpty;
 
     return DraggableScrollableSheet(
       expand: false,
-      initialChildSize: 0.8,
+      initialChildSize: 0.82,
       minChildSize: 0.5,
       maxChildSize: 0.94,
       builder: (context, scrollCtrl) {
@@ -145,7 +263,7 @@ class _DestinationSearchSheetState
                 autofocus: true,
                 onChanged: _onChanged,
                 decoration: InputDecoration(
-                  hintText: l10n.dropoffLocation,
+                  hintText: 'Search destination, sector, shop...',
                   prefixIcon: const Icon(
                     Icons.search_rounded,
                     color: AppColors.primary,
@@ -167,7 +285,7 @@ class _DestinationSearchSheetState
                   FilterChip(
                     avatar: const Icon(Icons.public_rounded, size: 15),
                     label: const Text(
-                      'Search in all of Pakistan',
+                      'All Pakistan',
                       style: TextStyle(fontSize: 11),
                     ),
                     selected: _searchAllPakistan,
@@ -177,14 +295,13 @@ class _DestinationSearchSheetState
                     },
                   ),
                   const Spacer(),
-                  if (!_searchAllPakistan)
-                    Text(
-                      'Within 60 km',
-                      style: theme.textTheme.bodySmall,
-                    ),
+                  TextButton.icon(
+                    onPressed: _openAddPlaceDialog,
+                    icon: const Icon(Icons.add_location_alt_outlined, size: 16),
+                    label: const Text('Add place', style: TextStyle(fontSize: 12)),
+                  ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.xs),
               Expanded(
                 child: _loading
                     ? ListView.separated(
@@ -192,30 +309,20 @@ class _DestinationSearchSheetState
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (_, _) => const SkeletonCard(height: 62),
                       )
-                    : _results.isEmpty && (!showingEmpty || _recent.isEmpty)
+                    : _results.isEmpty
                         ? EmptyStateView(
-                            icon: Icons.location_off_outlined,
-                            title: 'No nearby places found',
-                            message: _searchAllPakistan
-                                ? 'Try a landmark, sector (e.g. E-11, F-7 Markaz), or road name.'
-                                : 'No matches within 60 km. Tap "Search in all of Pakistan" to widen.',
-                            actionLabel: _searchAllPakistan
-                                ? 'Show nearby'
-                                : 'Search all Pakistan',
-                            onAction: () {
-                              setState(
-                                () => _searchAllPakistan = !_searchAllPakistan,
-                              );
-                              _runSearch(_ctrl.text);
-                            },
+                            icon: Icons.add_location_alt_outlined,
+                            title: "Can't find it?",
+                            message: 'Pick on map and name it — use it right away for your ride.',
+                            actionLabel: 'Add this place',
+                            onAction: _openAddPlaceDialog,
                           )
                         : ListView(
                             controller: scrollCtrl,
                             children: [
                               if (showingEmpty && _recent.isNotEmpty) ...[
                                 Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 6),
+                                  padding: const EdgeInsets.symmetric(vertical: 6),
                                   child: Text(
                                     'Recent Searches',
                                     style: theme.textTheme.bodySmall?.copyWith(
@@ -235,18 +342,6 @@ class _DestinationSearchSheetState
                                 ),
                                 const Divider(),
                               ],
-                              Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 6),
-                                child: Text(
-                                  showingEmpty
-                                      ? 'Nearby Places'
-                                      : 'Suggestions (nearest first)',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
                               ..._results.map(
                                 (place) => _PlaceTile(
                                   place: place,
@@ -258,6 +353,12 @@ class _DestinationSearchSheetState
                                     widget.onSelect(place);
                                   },
                                 ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton.icon(
+                                onPressed: _openAddPlaceDialog,
+                                icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                                label: const Text("Can't find it? Add this place"),
                               ),
                             ],
                           ),
@@ -293,16 +394,8 @@ class _PlaceTile extends StatelessWidget {
         ),
         child: Icon(icon, color: AppColors.primary, size: 18),
       ),
-      title: Text(
-        place.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-      subtitle: Text(
-        place.subtitle,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      title: Text(place.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(place.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: place.distanceKm != null
           ? Text(
               AppFormatters.distanceKm(place.distanceKm!),
