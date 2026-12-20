@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/about/presentation/about_screen.dart';
 import '../../features/admin/presentation/admin_home_screen.dart'
     deferred as admin_lib;
+import '../../features/auth/presentation/auth_controller.dart';
 import '../../features/auth/presentation/auth_screen.dart';
 import '../../features/auth/presentation/profile_screen.dart';
 import '../../features/auth/presentation/role_selection_screen.dart';
@@ -59,6 +60,14 @@ class _DeferredWidget extends StatelessWidget {
 final appRouterProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/',
+    redirect: (context, state) {
+      final path = state.uri.path;
+      final auth = ref.read(authControllerProvider);
+      if (path == '/admin' && !(auth.user?.isAdmin ?? false)) {
+        return auth.isAuthenticated ? '/passenger' : '/auth';
+      }
+      return null;
+    },
     routes: [
       GoRoute(
         path: '/',

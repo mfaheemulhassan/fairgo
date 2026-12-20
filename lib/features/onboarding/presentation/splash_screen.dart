@@ -45,6 +45,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     if (auth.isAuthenticated) {
       if (!auth.hasSelectedRole) {
         context.go('/role');
+      } else if (auth.user!.isAdmin) {
+        context.go('/admin');
       } else if (auth.user!.isDriver) {
         context.go('/driver');
       } else {

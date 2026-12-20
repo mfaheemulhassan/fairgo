@@ -97,6 +97,12 @@
 4. **Part C — Performance, Hosting, Platforms, Security & Viva Docs**:
    - All verified in `docs/PERFORMANCE.md`, `docs/SCALABILITY.md`, `docs/PLATFORM_NOTES.md`, `docs/VIVA_GUIDE.md`.
 
+### Live Deployment (Complete)
+- Fixed map default center to Islamabad (`33.6844, 73.0479`) and auto-recenter map camera on GPS updates (`passenger_home_screen.dart`).
+- Upgraded place search to query Photon + Nominatim in parallel, try shorter query variants, and auto-widen beyond 60 km (`nominatim_service.dart`).
+- Added `/admin` route guard, post-login admin redirect, and Passenger↔Admin toggle (`app_router.dart`, `auth_screen.dart`, `splash_screen.dart`, `admin_home_screen.dart`).
+- Deployed live to **https://mobile-computing-b047c.web.app**.
+
 ---
 
 ## Commands to Run

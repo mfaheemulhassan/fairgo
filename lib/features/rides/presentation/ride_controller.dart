@@ -37,7 +37,7 @@ class RideFlowState {
       AppConfig.defaultLat,
       AppConfig.defaultLng,
     ),
-    this.pickupLabel = 'Gulberg III, Lahore',
+    this.pickupLabel = 'Islamabad, Pakistan',
     this.locationNotice,
     this.destination,
     this.route,

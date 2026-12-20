@@ -19,9 +19,9 @@ class AppConfig {
   /// OSRM public routing API endpoint (free demo server).
   static const String osrmBaseUrl = 'https://router.project-osrm.org';
 
-  /// Default map center (Lahore, Pakistan) when GPS is unavailable or denied.
-  static const double defaultLat = 31.5204;
-  static const double defaultLng = 74.3587;
+  /// Default map center (Islamabad, Pakistan) when GPS is unavailable or denied.
+  static const double defaultLat = 33.6844;
+  static const double defaultLng = 73.0479;
   static const double defaultZoom = 14.0;
 
   /// Default pricing configuration (fallback if Firestore `config/pricing` is absent).

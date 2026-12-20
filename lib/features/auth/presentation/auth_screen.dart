@@ -69,6 +69,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     final auth = ref.read(authControllerProvider);
     if (!auth.hasSelectedRole) {
       context.go('/role');
+    } else if (auth.user?.isAdmin ?? false) {
+      context.go('/admin');
     } else if (auth.user?.isDriver ?? false) {
       context.go('/driver');
     } else {

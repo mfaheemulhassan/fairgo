@@ -338,63 +338,77 @@ class NominatimService {
 
     final rawResults = <PlaceSuggestion>[];
 
-    // 1. Primary: Photon API (supports lat/lon location bias natively).
-    try {
-      final photonUri = Uri.parse(
-        '$photonBaseUrl?q=${Uri.encodeQueryComponent(contextualQuery)}'
-        '&lat=${center.latitude}&lon=${center.longitude}&limit=8&lang=en',
-      );
-      final resp = await _client
-          .get(
-            photonUri,
-            headers: const {'User-Agent': AppConfig.osmUserAgent},
-          )
-          .timeout(const Duration(seconds: 5));
-      if (resp.statusCode == 200) {
-        final data = jsonDecode(resp.body) as Map<String, dynamic>;
-        final features = (data['features'] as List<dynamic>?) ?? const [];
-        for (final item in features) {
-          final f = item as Map<String, dynamic>;
-          final props = (f['properties'] as Map<String, dynamic>?) ?? const {};
-          final country = (props['countrycode'] as String?)?.toLowerCase();
-          if (country != null && country.isNotEmpty && country != 'pk') {
-            continue;
-          }
-          final geom = (f['geometry'] as Map<String, dynamic>?) ?? const {};
-          final coords = (geom['coordinates'] as List<dynamic>?) ?? const [];
-          if (coords.length < 2) continue;
-          final lng = (coords[0] as num).toDouble();
-          final lat = (coords[1] as num).toDouble();
-          final title = (props['name'] as String?) ??
-              (props['street'] as String?) ??
-              (props['district'] as String?) ??
-              'Location';
-          final subParts = [
-            props['district'] as String?,
-            props['city'] as String?,
-            props['state'] as String?,
-          ].whereType<String>().where((s) => s.isNotEmpty && s != title);
-          rawResults.add(
-            PlaceSuggestion(
-              title: title,
-              subtitle: subParts.join(', '),
-              lat: lat,
-              lng: lng,
-              city: (props['city'] as String?) ?? '',
-            ),
-          );
-        }
-      }
-    } catch (_) {}
+    final variants = <String>{
+      contextualQuery,
+      trimmed,
+    };
+    final words = trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.length >= 3) {
+      variants.add(words.take(3).join(' '));
+      variants.add(words.take(2).join(' '));
+    }
 
-    // 2. Fallback: Nominatim with Pakistan + 40km viewbox + bounded=0.
-    if (rawResults.isEmpty && _canSendNominatim()) {
+    Future<List<PlaceSuggestion>> queryPhoton(String q) async {
+      final out = <PlaceSuggestion>[];
+      try {
+        final photonUri = Uri.parse(
+          '$photonBaseUrl?q=${Uri.encodeQueryComponent(q)}'
+          '&lat=${center.latitude}&lon=${center.longitude}&limit=8&lang=en',
+        );
+        final resp = await _client
+            .get(
+              photonUri,
+              headers: const {'User-Agent': AppConfig.osmUserAgent},
+            )
+            .timeout(const Duration(seconds: 5));
+        if (resp.statusCode == 200) {
+          final data = jsonDecode(resp.body) as Map<String, dynamic>;
+          final features = (data['features'] as List<dynamic>?) ?? const [];
+          for (final item in features) {
+            final f = item as Map<String, dynamic>;
+            final props = (f['properties'] as Map<String, dynamic>?) ?? const {};
+            final country = (props['countrycode'] as String?)?.toLowerCase();
+            if (country != null && country.isNotEmpty && country != 'pk') {
+              continue;
+            }
+            final geom = (f['geometry'] as Map<String, dynamic>?) ?? const {};
+            final coords = (geom['coordinates'] as List<dynamic>?) ?? const [];
+            if (coords.length < 2) continue;
+            final lng = (coords[0] as num).toDouble();
+            final lat = (coords[1] as num).toDouble();
+            final title = (props['name'] as String?) ??
+                (props['street'] as String?) ??
+                (props['district'] as String?) ??
+                'Location';
+            final subParts = [
+              props['district'] as String?,
+              props['city'] as String?,
+              props['state'] as String?,
+            ].whereType<String>().where((s) => s.isNotEmpty && s != title);
+            out.add(
+              PlaceSuggestion(
+                title: title,
+                subtitle: subParts.join(', '),
+                lat: lat,
+                lng: lng,
+                city: (props['city'] as String?) ?? '',
+              ),
+            );
+          }
+        }
+      } catch (_) {}
+      return out;
+    }
+
+    Future<List<PlaceSuggestion>> queryNominatim(String q) async {
+      final out = <PlaceSuggestion>[];
+      if (!_canSendNominatim()) return out;
       _lastNominatimRequestAt = DateTime.now();
       try {
         final viewbox = LocationSearchHelper.buildViewbox(center, halfKm: 40.0);
         final uri = Uri.parse(
           '${AppConfig.nominatimBaseUrl}/search'
-          '?q=${Uri.encodeQueryComponent(contextualQuery)}'
+          '?q=${Uri.encodeQueryComponent(q)}'
           '&format=json&limit=8&addressdetails=1'
           '&countrycodes=pk&viewbox=$viewbox&bounded=0',
         );
@@ -425,7 +439,7 @@ class NominatimService {
             final lat = double.tryParse((map['lat'] as String?) ?? '');
             final lng = double.tryParse((map['lon'] as String?) ?? '');
             if (lat != null && lng != null) {
-              rawResults.add(
+              out.add(
                 PlaceSuggestion(
                   title: title,
                   subtitle: subtitle,
@@ -438,6 +452,25 @@ class NominatimService {
           }
         }
       } catch (_) {}
+      return out;
+    }
+
+    // 1. Run Photon & Nominatim in parallel on the primary query.
+    final parallelBatches = await Future.wait([
+      queryPhoton(contextualQuery),
+      queryNominatim(contextualQuery),
+    ]);
+    for (final batch in parallelBatches) {
+      rawResults.addAll(batch);
+    }
+
+    // 2. If still empty, try shorter query variants (e.g. "punjab cash and carry").
+    if (rawResults.isEmpty) {
+      for (final v in variants) {
+        if (v == contextualQuery) continue;
+        rawResults.addAll(await queryPhoton(v));
+        if (rawResults.isNotEmpty) break;
+      }
     }
 
     // Include matching local fallback places so offline/rate-limited queries still work.
@@ -452,12 +485,21 @@ class NominatimService {
       );
     }
 
-    final ranked = LocationSearchHelper.rankFilterAndDedupe(
+    var ranked = LocationSearchHelper.rankFilterAndDedupe(
       raw: rawResults,
       biasCenter: center,
       maxRadiusKm: maxRadiusKm,
       searchAllPakistan: searchAllPakistan,
     );
+
+    // 3. Auto-widen to all of Pakistan instead of showing a dead end.
+    if (ranked.isEmpty && !searchAllPakistan && rawResults.isNotEmpty) {
+      ranked = LocationSearchHelper.rankFilterAndDedupe(
+        raw: rawResults,
+        biasCenter: center,
+        searchAllPakistan: true,
+      );
+    }
 
     _searchCache[cacheKey] = _CacheEntry(
       ranked,

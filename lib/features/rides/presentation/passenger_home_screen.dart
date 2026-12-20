@@ -167,7 +167,19 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
     final theme = Theme.of(context);
     final state = ref.watch(rideControllerProvider);
     final auth = ref.watch(authControllerProvider);
+    final isAdmin = auth.user?.isAdmin ?? false;
     final isDark = theme.brightness == Brightness.dark;
+
+    // Keep map camera strictly synced with the passenger's real GPS / pickup coordinates.
+    ref.listen<LatLng>(
+      rideControllerProvider.select((s) => s.currentLocation),
+      (prev, next) {
+        if (prev != next &&
+            ref.read(rideControllerProvider).stage == PassengerStage.idle) {
+          _mapController.move(next, AppConfig.defaultZoom);
+        }
+      },
+    );
 
     final markers = <Marker>[
       // Passenger pickup marker
@@ -302,6 +314,22 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
                     ),
                     child: const FairGoLogo(size: 24, showWordmark: true),
                   ),
+                  if (isAdmin) ...[
+                    const SizedBox(width: 8),
+                    ActionChip(
+                      backgroundColor: AppColors.primary,
+                      visualDensity: VisualDensity.compact,
+                      label: const Text(
+                        '← ADMIN',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                      onPressed: () => context.go('/admin'),
+                    ),
+                  ],
                   if (auth.isDemoMode) ...[
                     const SizedBox(width: 8),
                     ActionChip(

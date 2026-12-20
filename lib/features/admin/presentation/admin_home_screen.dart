@@ -58,6 +58,11 @@ class _AdminHomeScreenState extends ConsumerState<AdminHomeScreen> {
         appBar: AppBar(
           title: const FairGoLogo(size: 24, showWordmark: true),
           actions: [
+            TextButton.icon(
+              onPressed: () => context.go('/passenger'),
+              icon: const Icon(Icons.directions_car_rounded, size: 16),
+              label: const Text('Passenger', style: TextStyle(fontSize: 12)),
+            ),
             IconButton(
               onPressed: () => context.push('/profile'),
               icon: const Icon(Icons.person_rounded),
