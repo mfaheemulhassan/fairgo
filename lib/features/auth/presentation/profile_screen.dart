@@ -250,6 +250,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(
+                    Icons.install_mobile_rounded,
+                    color: AppColors.primary,
+                  ),
+                  title: const Text('Install App (Free PWA)'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/install'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
                     Icons.info_outline_rounded,
                     color: AppColors.primary,
                   ),

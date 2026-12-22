@@ -61,4 +61,7 @@ Rounded to the nearest PKR 10. Defaults: base PKR 80, PKR 28/km, PKR 4/min, min 
 22. **What does NOT scale as-is?** Public OSRM/Nominatim demo servers, client-side fare/wallet authority, and raw Firestore GPS telemetry (`docs/SCALABILITY.md`).
 23. **How would you upgrade for 100k users?** Move pricing/wallet to Cloud Functions, add App Check, self-host OSRM, shard by city, stream GPS via RTDB/Redis.
 24. **Why Riverpod `Notifier` instead of `ChangeNotifier`?** Immutable state, zero BuildContext lookup issues, compile-time safety, and clean testability (`app_providers.dart`).
-25. **How do you verify code quality?** `flutter analyze` (0 issues), `flutter test` (16/16 passing), `flutter build web --release`, and `flutter build apk --debug`.
+25. **How do you verify code quality?** `flutter analyze` (0 issues), `flutter test` (24/24 passing), `flutter build web --release`.
+26. **How does the PWA work and why is it free to install on any phone?** `web/manifest.json` declares standalone display, icons, and shortcuts, while `web/sw.js` caches the app shell for offline resilience; any browser can install it directly from Firebase Hosting with zero store fees.
+27. **Why does iOS use "Add to Home Screen" instead of the App Store?** Apple restricts `beforeinstallprompt` on iOS Safari, so users tap Share → Add to Home Screen to launch FairGo full-screen without paying the \$99/year Apple Developer fee.
+28. **What would it take to publish on Google Play and the App Store?** A \$25 one-time Google Play account + signed AAB keystore, and a \$99/year Apple Developer account + Xcode signing/review + App Privacy declarations + push notification entitlements.

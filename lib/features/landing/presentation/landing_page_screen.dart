@@ -217,6 +217,12 @@ class LandingPageScreen extends ConsumerWidget {
                   icon: Icons.arrow_forward_rounded,
                   onPressed: () => context.go('/auth'),
                 ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => context.go('/install'),
+                  icon: const Icon(Icons.install_mobile_rounded),
+                  label: const Text('Install FairGo Free (PWA)'),
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 Center(
                   child: Text(

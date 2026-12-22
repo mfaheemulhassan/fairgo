@@ -6,18 +6,20 @@
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="FairGo - Fair rides, fair prices. Transparent inDrive-style ride-hailing with live fare negotiation, safety PIN, and Urdu RTL support.">
+  <meta name="description" content="FairGo - Fair rides, fair prices. Transparent ride-hailing with live fare negotiation, parcel delivery, safety PIN, and Urdu RTL support.">
   <meta name="theme-color" content="#0F5C3E">
 
   <!-- Open Graph / Social Sharing -->
   <meta property="og:title" content="FairGo - Fair rides, fair prices">
   <meta property="og:description" content="Propose your fair fare, compare nearby verified driver offers, and ride safely with live tracking and SOS.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://mobile-computing-b047c.web.app">
   <meta property="og:image" content="icons/Icon-512.png">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="FairGo">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
@@ -64,6 +66,23 @@
     .fg-title { font-size: 30px; font-weight: 800; letter-spacing: -0.6px; }
     .fg-title span { color: #F5A623; }
     .fg-sub { font-size: 13px; opacity: 0.85; margin-top: 6px; }
+    #fairgo-update-toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #093B27;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1px solid #F5A623;
+      font-size: 12px;
+      font-weight: 700;
+      display: none;
+      cursor: pointer;
+      z-index: 10000;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
     @keyframes pulse {
       0%, 100% { transform: scale(1); }
       50% { transform: scale(1.06); }
@@ -76,6 +95,9 @@
     <div class="fg-title">Fair<span>Go</span></div>
     <div class="fg-sub">Fair rides, fair prices</div>
   </div>
+  <div id="fairgo-update-toast" onclick="location.reload()">
+    New version available — tap to refresh
+  </div>
   <script>
     window.addEventListener('flutter-first-frame', function () {
       var el = document.getElementById('fairgo-loader');
@@ -84,6 +106,23 @@
         setTimeout(function () { el.remove(); }, 360);
       }
     });
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').then(function (reg) {
+          reg.addEventListener('updatefound', function () {
+            var worker = reg.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', function () {
+              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                var toast = document.getElementById('fairgo-update-toast');
+                if (toast) toast.style.display = 'block';
+              }
+            });
+          });
+        }).catch(function () {});
+      });
+    }
   </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>

@@ -17,6 +17,8 @@ import '../../features/driver/presentation/driver_earnings_screen.dart'
 import '../../features/driver/presentation/driver_home_screen.dart';
 import '../../features/driver/presentation/driver_onboarding_screen.dart';
 import '../../features/home/presentation/home_hub_screen.dart';
+import '../../features/install/presentation/install_page_screen.dart';
+import '../../features/intercity/presentation/intercity_screen.dart';
 import '../../features/landing/presentation/landing_page_screen.dart';
 import '../../features/offers/presentation/offers_tab_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
@@ -91,6 +93,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/delivery',
         builder: (context, state) => const DeliveryScreen(),
+      ),
+      GoRoute(
+        path: '/intercity',
+        builder: (context, state) => const IntercityScreen(),
+      ),
+      GoRoute(
+        path: '/install',
+        builder: (context, state) => const InstallPageScreen(),
       ),
       GoRoute(
         path: '/offers',

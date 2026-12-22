@@ -297,22 +297,31 @@ class _PassengerHomeScreenState extends ConsumerState<PassengerHomeScreen> {
               ),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
+                  _CircleMapAction(
+                    icon: Icons.arrow_back_rounded,
+                    tooltip: 'Home Hub',
+                    onTap: () => context.go('/home'),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () => context.go('/home'),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface.withValues(alpha: 0.94),
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.1),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      child: const FairGoLogo(size: 24, showWordmark: true),
                     ),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.surface.withValues(alpha: 0.94),
-                      borderRadius: BorderRadius.circular(999),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 12,
-                        ),
-                      ],
-                    ),
-                    child: const FairGoLogo(size: 24, showWordmark: true),
                   ),
                   if (isAdmin) ...[
                     const SizedBox(width: 8),

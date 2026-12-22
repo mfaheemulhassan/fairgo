@@ -1,13 +1,28 @@
 {
     "name": "FairGo - Fair rides, fair prices",
     "short_name": "FairGo",
-    "start_url": ".",
+    "start_url": "/#/home",
     "display": "standalone",
     "background_color": "#093B27",
     "theme_color": "#0F5C3E",
-    "description": "Your ride. Your fair price. Transparent ride-hailing with live fare negotiation.",
+    "description": "Your ride. Your fair price. Transparent ride-hailing with live fare negotiation, parcel delivery, and safety PIN.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
+    "categories": ["travel", "navigation", "lifestyle"],
+    "shortcuts": [
+        {
+            "name": "Book a ride",
+            "short_name": "Ride",
+            "url": "/#/passenger",
+            "icons": [{ "src": "icons/Icon-192.png", "sizes": "192x192" }]
+        },
+        {
+            "name": "Send a parcel",
+            "short_name": "Parcel",
+            "url": "/#/delivery",
+            "icons": [{ "src": "icons/Icon-192.png", "sizes": "192x192" }]
+        }
+    ],
     "icons": [
         {
             "src": "icons/Icon-192.png",

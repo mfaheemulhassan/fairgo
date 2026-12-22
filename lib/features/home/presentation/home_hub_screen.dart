@@ -85,16 +85,16 @@ class _HomeDashboardTab extends ConsumerWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     final services = [
-      (icon: Icons.two_wheeler_rounded, label: 'Bike', route: '/passenger'),
-      (icon: Icons.electric_rickshaw_rounded, label: 'Auto', route: '/passenger'),
-      (icon: Icons.directions_car_filled_rounded, label: 'Economy', route: '/passenger'),
-      (icon: Icons.airline_seat_recline_extra_rounded, label: 'Comfort', route: '/passenger'),
-      (icon: Icons.workspace_premium_rounded, label: 'Premium', route: '/passenger'),
-      (icon: Icons.airport_shuttle_rounded, label: 'XL 6-Seat', route: '/passenger'),
+      (icon: Icons.two_wheeler_rounded, label: 'Bike', route: '/passenger?vehicle=bike'),
+      (icon: Icons.electric_rickshaw_rounded, label: 'Auto', route: '/passenger?vehicle=auto'),
+      (icon: Icons.directions_car_filled_rounded, label: 'Economy', route: '/passenger?vehicle=economy'),
+      (icon: Icons.airline_seat_recline_extra_rounded, label: 'Comfort', route: '/passenger?vehicle=comfort'),
+      (icon: Icons.workspace_premium_rounded, label: 'Premium', route: '/passenger?vehicle=premium'),
+      (icon: Icons.airport_shuttle_rounded, label: 'XL 6-Seat', route: '/passenger?vehicle=xl'),
       (icon: Icons.inventory_2_rounded, label: 'Parcel', route: '/delivery'),
       (icon: Icons.local_shipping_rounded, label: 'Cargo', route: '/delivery'),
-      (icon: Icons.route_rounded, label: 'Intercity', route: '/passenger'),
-      (icon: Icons.schedule_rounded, label: 'Schedule', route: '/passenger'),
+      (icon: Icons.route_rounded, label: 'Intercity', route: '/intercity'),
+      (icon: Icons.schedule_rounded, label: 'Schedule', route: '/passenger?vehicle=economy'),
     ];
 
     return SafeArea(
