@@ -29,7 +29,7 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
     } else if (_selected == UserRole.admin) {
       context.go('/admin');
     } else {
-      context.go('/passenger');
+      context.go('/home');
     }
   }
 

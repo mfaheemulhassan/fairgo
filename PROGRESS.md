@@ -103,6 +103,14 @@
 - Added `/admin` route guard, post-login admin redirect, and Passenger↔Admin toggle (`app_router.dart`, `auth_screen.dart`, `splash_screen.dart`, `admin_home_screen.dart`).
 - Deployed live to **https://mobile-computing-b047c.web.app**.
 
+### Super-App Upgrade (Stages 0–5 Complete)
+- **Stage 0**: Cleaned leftover Lahore default/fallback strings in `location_service.dart`, `driver_model.dart`, `saved_places_screen.dart`, `demo_seed_service.dart`.
+- **Stage 1**: Added public `LandingPageScreen` at `/`, 5-tab `HomeHubScreen` (`/home`) with 10-service grid, and `VehicleTypeModel` (6 ride + 4 cargo types with per-type fare formulas).
+- **Stage 2**: Added `DeliveryScreen` (`/delivery`) for Parcel & Cargo with weight class surcharge, vehicle picker, fragile flag, receiver details, and handover PIN.
+- **Stage 3**: Added `demoSimulatorProvider` switch (Admin/Debug screen) spawning 3 simulated offers (2s, 4s, 6s) with auto-tracking.
+- **Stage 4**: Added `OffersTabScreen` (`/offers`) with promos & referral code copy card; wired `/home` post-login for passengers.
+- **Stage 5**: Updated `docs/VIVA_GUIDE.md` with super-app sections & honest simulator note.
+
 ---
 
 ## Commands to Run

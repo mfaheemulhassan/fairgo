@@ -75,10 +75,10 @@ class _SavedPlacesScreenState extends State<SavedPlacesScreen> {
             userId: 'demo',
             label: labelCtrl.text.trim(),
             address: addrCtrl.text.trim().isEmpty
-                ? 'Lahore, Pakistan'
+                ? 'Islamabad, Pakistan'
                 : addrCtrl.text.trim(),
-            lat: 31.5204,
-            lng: 74.3587,
+            lat: 33.6844,
+            lng: 73.0479,
           ),
         );
       });

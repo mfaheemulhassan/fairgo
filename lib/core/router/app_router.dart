@@ -11,10 +11,14 @@ import '../../features/auth/presentation/profile_screen.dart';
 import '../../features/auth/presentation/role_selection_screen.dart';
 import '../../features/chat/presentation/ride_chat_screen.dart';
 import '../../features/debug/presentation/demo_seed_screen.dart';
+import '../../features/delivery/presentation/delivery_screen.dart';
 import '../../features/driver/presentation/driver_earnings_screen.dart'
     deferred as earnings_lib;
 import '../../features/driver/presentation/driver_home_screen.dart';
 import '../../features/driver/presentation/driver_onboarding_screen.dart';
+import '../../features/home/presentation/home_hub_screen.dart';
+import '../../features/landing/presentation/landing_page_screen.dart';
+import '../../features/offers/presentation/offers_tab_screen.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/onboarding/presentation/splash_screen.dart';
 import '../../features/rides/presentation/passenger_home_screen.dart';
@@ -64,14 +68,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final path = state.uri.path;
       final auth = ref.read(authControllerProvider);
       if (path == '/admin' && !(auth.user?.isAdmin ?? false)) {
-        return auth.isAuthenticated ? '/passenger' : '/auth';
+        return auth.isAuthenticated ? '/home' : '/auth';
       }
       return null;
     },
     routes: [
       GoRoute(
         path: '/',
-        builder: (context, state) => const SplashScreen(),
+        builder: (context, state) {
+          final auth = ref.read(authControllerProvider);
+          if (auth.isAuthenticated) {
+            if (auth.user!.isAdmin) return const SplashScreen();
+            return const HomeHubScreen();
+          }
+          return const LandingPageScreen();
+        },
+      ),
+      GoRoute(
+        path: '/home',
+        builder: (context, state) => const HomeHubScreen(),
+      ),
+      GoRoute(
+        path: '/delivery',
+        builder: (context, state) => const DeliveryScreen(),
+      ),
+      GoRoute(
+        path: '/offers',
+        builder: (context, state) => const OffersTabScreen(),
       ),
       GoRoute(
         path: '/onboarding',

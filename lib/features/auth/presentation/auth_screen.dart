@@ -74,7 +74,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } else if (auth.user?.isDriver ?? false) {
       context.go('/driver');
     } else {
-      context.go('/passenger');
+      context.go('/home');
     }
   }
 

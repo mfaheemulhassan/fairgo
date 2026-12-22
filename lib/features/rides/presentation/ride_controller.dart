@@ -308,8 +308,9 @@ class RideController extends Notifier<RideFlowState> {
       isSubmitting: false,
     );
 
-    // In demo mode, simulate incoming offers smoothly from nearby drivers.
-    if (auth.isDemoMode) {
+    // In demo mode or when the admin/debug Demo Simulator switch is enabled,
+    // spawn 3 believable simulated offers after short delays.
+    if (auth.isDemoMode || ref.read(demoSimulatorProvider)) {
       _scheduleDemoOffers();
     }
   }
@@ -330,12 +331,17 @@ class RideController extends Notifier<RideFlowState> {
 
   void _scheduleDemoOffers() {
     _offerSimTimer?.cancel();
-    Future.delayed(const Duration(milliseconds: 1400), () {
+    Future.delayed(const Duration(seconds: 2), () {
       if (state.stage == PassengerStage.waitingOffers) {
         simulateIncomingOffer();
       }
     });
-    Future.delayed(const Duration(milliseconds: 3000), () {
+    Future.delayed(const Duration(seconds: 4), () {
+      if (state.stage == PassengerStage.waitingOffers) {
+        simulateIncomingOffer();
+      }
+    });
+    Future.delayed(const Duration(seconds: 6), () {
       if (state.stage == PassengerStage.waitingOffers) {
         simulateIncomingOffer();
       }

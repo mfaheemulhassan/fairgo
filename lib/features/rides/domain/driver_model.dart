@@ -253,7 +253,7 @@ class DriverModel {
       rejectionReason: map['rejectionReason'] as String?,
       location: locMap != null
           ? DriverLocation.fromMap(locMap)
-          : const DriverLocation(lat: 31.5204, lng: 74.3587),
+          : const DriverLocation(lat: 33.6844, lng: 73.0479),
       geohash: (map['geohash'] as String?) ?? '',
       rating: (map['rating'] as num?)?.toDouble() ?? 4.8,
       totalRides: (map['totalRides'] as num?)?.toInt() ?? 0,

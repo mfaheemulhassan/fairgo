@@ -18,7 +18,7 @@ class LocationResult {
 class LocationService {
   const LocationService();
 
-  /// Returns current GPS coordinates, gracefully falling back to Lahore
+  /// Returns current GPS coordinates, gracefully falling back to Islamabad
   /// when permission is denied or browser geolocation is unavailable.
   Future<LocationResult> getCurrentLocation() async {
     try {
@@ -27,7 +27,7 @@ class LocationService {
         return const LocationResult(
           point: LatLng(AppConfig.defaultLat, AppConfig.defaultLng),
           isFallback: true,
-          message: 'Location service disabled — showing Lahore.',
+          message: 'Location service disabled — showing Islamabad.',
         );
       }
 
@@ -40,7 +40,7 @@ class LocationService {
         return const LocationResult(
           point: LatLng(AppConfig.defaultLat, AppConfig.defaultLng),
           isFallback: true,
-          message: 'Location permission denied — showing Lahore.',
+          message: 'Location permission denied — showing Islamabad.',
         );
       }
 
@@ -58,7 +58,7 @@ class LocationService {
       return const LocationResult(
         point: LatLng(AppConfig.defaultLat, AppConfig.defaultLng),
         isFallback: true,
-        message: 'Could not read GPS — showing Lahore.',
+        message: 'Could not read GPS — showing Islamabad.',
       );
     }
   }

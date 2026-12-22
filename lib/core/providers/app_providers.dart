@@ -108,6 +108,18 @@ final onboardingSeenProvider = NotifierProvider<OnboardingSeenNotifier, bool>(
   OnboardingSeenNotifier.new,
 );
 
+/// Admin/Debug-only Demo Simulator toggle. When enabled, requesting a ride
+/// spawns 3 simulated driver offers and auto-progresses the accepted trip.
+class DemoSimulatorNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+  void toggle(bool value) => state = value;
+}
+
+final demoSimulatorProvider = NotifierProvider<DemoSimulatorNotifier, bool>(
+  DemoSimulatorNotifier.new,
+);
+
 final locationServiceProvider = Provider<LocationService>(
   (ref) => const LocationService(),
 );

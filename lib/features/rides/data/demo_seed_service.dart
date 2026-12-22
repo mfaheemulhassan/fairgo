@@ -5,7 +5,7 @@ import '../../../core/utils/geohash.dart';
 import '../domain/driver_model.dart';
 import '../domain/pricing_config.dart';
 
-/// Generates realistic demo drivers around Lahore for testing and grading.
+/// Generates realistic demo drivers around the user's position (defaults to Islamabad).
 class DemoSeedService {
   const DemoSeedService._();
 

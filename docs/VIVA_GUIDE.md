@@ -28,7 +28,14 @@ Rounded to the nearest PKR 10. Defaults: base PKR 80, PKR 28/km, PKR 4/min, min 
 - **Amber** (`106–120%`): Slightly High
 - **Red** (`> 120%`): Overpriced
 
-## 6. 25 Likely Viva Questions & Answers
+## 6. Super-App Additions (Landing, Home Hub, Vehicle Types, Cargo, Simulator)
+- **Public Landing Page (`/`)**: Responsive storefront for logged-out visitors (`landing_page_screen.dart`).
+- **Home Hub (`/home`)**: 5-tab bottom nav (`Home`, `Activity`, `Wallet`, `Offers`, `Account`) with 10-service grid (`home_hub_screen.dart`).
+- **Vehicle Types (`vehicle_type_model.dart`)**: Bike, Auto, Economy, Comfort (AC), Premium, XL (6-Seater) + Courier Bike, Small Van, Pickup, Truck — each with its own base/km/min/minFare config.
+- **Parcel & Cargo Delivery (`/delivery`)**: Reuses FairGo pricing + negotiation + receiver handover PIN (`delivery_screen.dart`).
+- **Demo Simulator**: Admin/debug-only toggle (`demoSimulatorProvider` in `demo_seed_screen.dart`) that spawns 3 clearly-labelled simulated offers (2s, 4s, 6s) and auto-tracks trips for solo viva demos.
+
+## 7. 25 Likely Viva Questions & Answers
 
 1. **Why not Google Maps?** To eliminate billing/API keys for a university project; `flutter_map`, OSM, OSRM, and Nominatim are free and open (`lib/core/config/app_config.dart`).
 2. **How do you prevent race conditions when accepting an offer?** Using `FirebaseFirestore.runTransaction` inside `RideRepository.acceptOffer` (`ride_repository.dart`).

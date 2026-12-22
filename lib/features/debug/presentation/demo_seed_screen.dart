@@ -73,6 +73,19 @@ class _DemoSeedScreenState extends ConsumerState<DemoSeedScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
+          Card(
+            child: SwitchListTile(
+              secondary: const Icon(Icons.smart_toy_outlined, color: AppColors.accentDark),
+              title: const Text('Demo Simulator (SIMULATED)'),
+              subtitle: const Text(
+                'Spawns 3 simulated offers (2s, 4s, 6s) and auto-tracks accepted trips.',
+              ),
+              value: ref.watch(demoSimulatorProvider),
+              onChanged: (v) =>
+                  ref.read(demoSimulatorProvider.notifier).toggle(v),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
           FairGoButton(
             label: 'Seed Demo Drivers & Pricing Config',
             icon: Icons.dataset_rounded,
