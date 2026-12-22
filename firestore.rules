@@ -141,7 +141,8 @@ rules_version = '2';
 //   (Owner-only read/create, no client update/delete)
 //
 // Collection: config/{docId}
-// Read-only for authenticated users (e.g. config/pricing). No client writes.
+// Read-only for authenticated users (e.g. config/pricing).
+// Exception: config/demo allows admin create/update with { simulator: bool }.
 //
 // Collection: places/{placeId}
 // Fields:
@@ -779,10 +780,20 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // 10. Config (read-only for authenticated users)
+    function isValidDemoConfig(data) {
+      let allowed = ['simulator'];
+      return hasOnlyAllowedFields(allowed) &&
+        hasRequiredFields(allowed) &&
+        data.simulator is bool;
+    }
+
+    // 10. Config (read-only for authenticated users; admins may update config/demo)
     match /config/{docId} {
       allow read: if isAuthenticated();
-      allow write: if false;
+      allow create, update: if docId == 'demo' &&
+        isAdmin() &&
+        isValidDemoConfig(request.resource.data);
+      allow delete: if false;
     }
 
     // 11. Places (approved readable by authenticated users; users submit pending)

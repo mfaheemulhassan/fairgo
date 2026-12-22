@@ -81,8 +81,27 @@ class _DemoSeedScreenState extends ConsumerState<DemoSeedScreen> {
                 'Spawns 3 simulated offers (2s, 4s, 6s) and auto-tracks accepted trips.',
               ),
               value: ref.watch(demoSimulatorProvider),
-              onChanged: (v) =>
-                  ref.read(demoSimulatorProvider.notifier).toggle(v),
+              onChanged: (v) async {
+                ref.read(demoSimulatorProvider.notifier).toggle(v);
+                try {
+                  await FirebaseFirestore.instance
+                      .collection('config')
+                      .doc('demo')
+                      .set({'simulator': v});
+                  if (mounted) {
+                    setState(
+                      () => _status =
+                          'Global config/demo.simulator set to $v for all phones.',
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    setState(
+                      () => _status = 'Local toggle updated (admin required for global): $e',
+                    );
+                  }
+                }
+              },
             ),
           ),
           const SizedBox(height: AppSpacing.md),

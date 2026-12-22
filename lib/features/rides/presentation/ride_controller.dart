@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
@@ -256,12 +257,57 @@ class RideController extends Notifier<RideFlowState> {
     );
   }
 
+  /// Reads global Firestore `config/demo` `{ simulator: true/false }` so an admin
+  /// toggle works across every passenger's phone.
+  Future<bool> _isGlobalDemoSimulatorOn() async {
+    if (!ref.read(firebaseReadyProvider)) return false;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection(AppConfig.configCollection)
+          .doc('demo')
+          .get()
+          .timeout(const Duration(seconds: 3));
+      if (doc.exists && doc.data() != null) {
+        return (doc.data()!['simulator'] as bool?) ?? false;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<void> raiseOffer(double delta) async {
+    final current = state.activeRide;
+    if (current == null) return;
+    final nextFare = (current.proposedFarePkr + delta).clamp(50.0, 50000.0);
+    final updated = current.copyWith(proposedFarePkr: nextFare);
+    state = state.copyWith(activeRide: updated, proposedFare: nextFare);
+    final auth = ref.read(authControllerProvider);
+    if (ref.read(firebaseReadyProvider) && !auth.isDemoMode) {
+      try {
+        await FirebaseFirestore.instance
+            .collection(AppConfig.ridesCollection)
+            .doc(current.id)
+            .update({'proposedFarePkr': nextFare});
+      } catch (_) {}
+    }
+  }
+
   Future<void> requestRide() async {
     final dest = state.destination;
     final route = state.route;
     final auth = ref.read(authControllerProvider);
     final user = auth.user;
-    if (dest == null || route == null || user == null) return;
+    if (dest == null || route == null) {
+      state = state.copyWith(
+        errorMessage: 'Please select a destination first.',
+      );
+      return;
+    }
+    if (user == null) {
+      state = state.copyWith(
+        errorMessage: 'Please sign in before requesting a ride.',
+      );
+      return;
+    }
 
     state = state.copyWith(isSubmitting: true, clearError: true);
 
@@ -292,12 +338,16 @@ class RideController extends Notifier<RideFlowState> {
     );
 
     final useFirestore = ref.read(firebaseReadyProvider) && !auth.isDemoMode;
+    var globalSim = false;
     if (useFirestore) {
       try {
         await ref.read(rideRepositoryProvider).createRide(ride);
         _listenToFirestoreRide(ride.id);
-      } catch (_) {
-        // Gracefully stay usable in UI if Firestore rules/network fail during dev.
+        globalSim = await _isGlobalDemoSimulatorOn();
+      } catch (e) {
+        state = state.copyWith(
+          errorMessage: 'Ride saved locally (sync issue: $e)',
+        );
       }
     }
 
@@ -308,9 +358,8 @@ class RideController extends Notifier<RideFlowState> {
       isSubmitting: false,
     );
 
-    // In demo mode or when the admin/debug Demo Simulator switch is enabled,
-    // spawn 3 believable simulated offers after short delays.
-    if (auth.isDemoMode || ref.read(demoSimulatorProvider)) {
+    // Spawn 3 simulated offers at 3s, 6s, 9s when demo mode or global config/demo.simulator is ON.
+    if (auth.isDemoMode || ref.read(demoSimulatorProvider) || globalSim) {
       _scheduleDemoOffers();
     }
   }
@@ -331,17 +380,17 @@ class RideController extends Notifier<RideFlowState> {
 
   void _scheduleDemoOffers() {
     _offerSimTimer?.cancel();
-    Future.delayed(const Duration(seconds: 2), () {
-      if (state.stage == PassengerStage.waitingOffers) {
-        simulateIncomingOffer();
-      }
-    });
-    Future.delayed(const Duration(seconds: 4), () {
+    Future.delayed(const Duration(seconds: 3), () {
       if (state.stage == PassengerStage.waitingOffers) {
         simulateIncomingOffer();
       }
     });
     Future.delayed(const Duration(seconds: 6), () {
+      if (state.stage == PassengerStage.waitingOffers) {
+        simulateIncomingOffer();
+      }
+    });
+    Future.delayed(const Duration(seconds: 9), () {
       if (state.stage == PassengerStage.waitingOffers) {
         simulateIncomingOffer();
       }
